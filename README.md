@@ -5,43 +5,77 @@ tokens, MeshJS, and Next.js.
 
 ## Current status
 
-The current app is a responsive **UI prototype** for the member portal and
-provider dashboard. It includes CIP-30 wallet discovery/connection and local
-demo interactions for subscribe, top-up, cancel, and provider collection.
+The repository contains Aiken Plutus V3 validators in `contract/subvault/`, a
+MeshJS Preprod service layer, and a Next.js interface. The transaction service
+builds and submits transactions only after the connected CIP-30 wallet signs
+them. It does not store seed phrases or signing keys.
 
-**No Aiken validator, MeshJS transaction builder, or on-chain transaction
-submission is wired up yet.** The app labels local-only actions as demo
-interactions and does not report them as confirmed blockchain transactions.
-Do not use the sample membership or vault data as on-chain state.
+The Aiken sources compile and all 22 current Aiken checks pass. The transaction
+paths still require wallet-signed end-to-end Preprod verification before the
+project should be treated as production-ready. No transaction IDs are claimed
+until those transactions are actually submitted and indexed.
 
 ## Run locally
 
-Requirements: Bun and the dependencies in `package.json`.
+Requirements: Bun, Aiken, and the dependencies in `package.json`.
 
 ```bash
 bun install
+Copy-Item .env.example .env.local
+# Set the Preprod provider address and a provider-owned seed UTxO in .env.local.
+bun run contracts:check
+bun run contracts:build
 bun run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). A Cardano CIP-30 wallet
 extension is optional for previewing the interface. Use a wallet configured for
-Preprod when testing wallet connection. Never enter or share a wallet seed
-phrase with this application.
+Preprod when signing transactions. CIP-30 distinguishes testnet from mainnet,
+but does not distinguish Preprod from Preview; the app's Koios provider is
+fixed to Preprod. Never enter or share a wallet seed phrase with this application.
 
-## Demo screens
+## Deployment setup
 
-- **Member portal:** sample CIP-68 membership card, vault balance, payment
-  countdown, and activity.
-- **Provider dashboard:** sample active, due, and underfunded vaults; search,
-  status filter, and local-only single/batch collection actions.
-- Sample action confirmations explicitly state that no transaction was
-  submitted.
+1. Configure `NEXT_PUBLIC_PROVIDER_ADDRESS` to the provider's Preprod payment
+   address.
+2. Configure a provider-owned, unspent Preprod UTxO as
+   `NEXT_PUBLIC_REGISTRY_SEED_TX_HASH` and
+   `NEXT_PUBLIC_REGISTRY_SEED_OUTPUT_INDEX`. This one-shot UTxO creates the
+   registry policy.
+3. Run `bun run contracts:build`, then start the app. The provider connects the
+   matching wallet and initializes the registry once. Initialization also
+   registers the script reward credential used by batch/single charge
+   validation.
+4. Set `BLOCKFROST_PREPROD_PROJECT_ID` in `.env.local` for server-side
+   transaction verification. Subscribers connect a Preprod wallet to subscribe,
+   top up, or cancel. The provider connects the configured provider wallet to
+   collect charges.
+
+The MeshJS transaction builder reads/evaluates through Koios Preprod and submits
+only via the connected wallet. After submission, a server-only Blockfrost
+Preprod endpoint independently checks the transaction hash and block. The
+Blockfrost project ID is never exposed to the browser. The `NEXT_PUBLIC_*`
+settings are public deployment parameters, not secrets. Do not put a mnemonic or
+signing key in environment files.
+
+## On-chain design
+
+- The registry policy is parameterized by a one-shot provider seed UTxO.
+- The subscription validator is parameterized by the provider address and
+  registry policy ID. It handles registry subscription, member vault spending,
+  membership mint/burn, and the zero-withdrawal batch check.
+- CIP-68 #100 reference tokens stay with the vault; #222 user tokens are sent
+  to the subscriber. Vault state is kept in the inline datum.
+- Charge and batch transactions use the validator's zero-amount withdrawal
+  handler as the shared validation point. Each vault input still checks its
+  own exact datum and balance transition.
+- The app checks continuing-output min-UTxO using the current Preprod protocol
+  parameters, with the contract's 2 ADA minimum reserve as an additional floor.
 
 ## Preprod transaction evidence
 
 No transactions have been submitted from this repository. Add verified
-Preprod transaction IDs here only after the on-chain contracts and wallet
-transaction flows are implemented and tested:
+Preprod transaction IDs only after signing and confirming each flow:
 
 | Flow | Preprod TxHash |
 | --- | --- |
