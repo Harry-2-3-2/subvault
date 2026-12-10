@@ -6,6 +6,7 @@ import {
   mConStr1,
   mConStr2,
   mConStr3,
+  mOutputReference,
   serializeData,
   SLOT_CONFIG_NETWORK,
   slotToBeginUnixTime,
@@ -34,6 +35,23 @@ const SUBSCRIPTION_TIER_FEES = {
 
 export type Tier = keyof typeof SUBSCRIPTION_TIER_FEES;
 export type VaultStatus = "active" | "due" | "insufficient";
+
+export const subscriptionRedeemers = {
+  burnPair: mConStr1([]),
+  topUp: mConStr1([]),
+  charge: mConStr2([]),
+  cancel: mConStr3([]),
+  batchCollect: mConStr0([]),
+  certificate: mConStr0([]),
+} as const;
+
+export function registryMintRedeemer(txHash: string, outputIndex: number): object {
+  return mConStr0([mOutputReference(txHash, outputIndex)]);
+}
+
+export function subscribeRedeemer(ownerHash: string): object {
+  return mConStr0([ownerHash]);
+}
 
 export type VaultRecord = {
   id: number;
@@ -411,14 +429,16 @@ export async function initializeProtocol(wallet: BrowserWallet): Promise<string>
 
   const { builder, address, paymentKeyHash, collateral, walletUtxos } =
     await buildBase(wallet);
-  const seed = deployment.registrySeed;
+  const collateralRef = `${collateral.input.txHash}#${collateral.input.outputIndex}`;
   const seedUtxo = walletUtxos.find(
     (utxo) =>
-      utxo.input.txHash === seed.txHash &&
-      utxo.input.outputIndex === seed.outputIndex,
+      `${utxo.input.txHash}#${utxo.input.outputIndex}` !== collateralRef &&
+      utxo.output.amount.length === 1 &&
+      utxo.output.amount[0].unit === LOVELACE &&
+      BigInt(utxo.output.amount[0].quantity) >= BigInt(5_000_000),
   );
   if (!seedUtxo) {
-    throw new Error("The configured registry seed UTxO is not in the connected provider wallet.");
+    throw new Error("The provider wallet needs a spendable pure-ADA UTxO of at least 5 ADA, separate from collateral, to initialize the registry.");
   }
 
   const [latestBlock, protocolParameters] = await Promise.all([
@@ -429,6 +449,8 @@ export async function initializeProtocol(wallet: BrowserWallet): Promise<string>
   const registryDatum = metadataDatum([
     ["kind", dataBytes(bytesFromString("registry"))],
     ["next_id", dataInt(1)],
+    ["seed_tx_hash", dataBytes(seedUtxo.input.txHash)],
+    ["seed_output_index", dataInt(seedUtxo.input.outputIndex)],
   ]);
   const registryMinimum = getUtxoMinLovelace(
     {
@@ -448,7 +470,9 @@ export async function initializeProtocol(wallet: BrowserWallet): Promise<string>
     .mintPlutusScriptV3()
     .mint("1", deployment.registryPolicyId, "5355425641554c542d494e444558")
     .mintingScript(deployment.registryPolicy.code)
-    .mintRedeemerValue(mConStr0([]))
+    .mintRedeemerValue(
+      registryMintRedeemer(seedUtxo.input.txHash, seedUtxo.input.outputIndex),
+    )
     .txOut(deployment.scriptAddress, [
       lovelaceAsset(registryLovelace),
       { unit: deployment.registryUnit, quantity: "1" },
@@ -456,7 +480,7 @@ export async function initializeProtocol(wallet: BrowserWallet): Promise<string>
     .txOutInlineDatumValue(registryDatum, "JSON")
     .registerStakeCertificate(deployment.rewardAddress)
     .certificateScript(deployment.subscription.code, "V3")
-    .certificateRedeemerValue(mConStr0([]))
+    .certificateRedeemerValue(subscriptionRedeemers.certificate)
     .requiredSignerHash(paymentKeyHash)
     .invalidBefore(slots.start)
     .invalidHereafter(slots.end);
@@ -483,6 +507,14 @@ export async function subscribe(wallet: BrowserWallet, budgetAda: string): Promi
   const registryData = utxoDatum(registry);
   const registryFields = metadata(registryData);
   const nextId = asInteger(getField(registryFields, "next_id"), "next_id");
+  const seedTransactionId = asBytes(
+    getField(registryFields, "seed_tx_hash"),
+    "seed_tx_hash",
+  );
+  const seedOutputIndex = asInteger(
+    getField(registryFields, "seed_output_index"),
+    "seed_output_index",
+  );
   const { referenceUnit, userUnit } = memberUnits(nextId, deployment.subscriptionHash);
   const referenceName = referenceUnit.slice(deployment.subscriptionHash.length);
   const userName = userUnit.slice(deployment.subscriptionHash.length);
@@ -505,6 +537,8 @@ export async function subscribe(wallet: BrowserWallet, budgetAda: string): Promi
   const updatedRegistryDatum = metadataDatum([
     ["kind", dataBytes(bytesFromString("registry"))],
     ["next_id", dataInt(nextId + 1)],
+    ["seed_tx_hash", dataBytes(seedTransactionId)],
+    ["seed_output_index", dataInt(seedOutputIndex)],
   ]);
   const registryMin = getUtxoMinLovelace(
     {
@@ -529,19 +563,13 @@ export async function subscribe(wallet: BrowserWallet, budgetAda: string): Promi
     .spendingPlutusScriptV3()
     .txIn(registry.input.txHash, registry.input.outputIndex, registry.output.amount, registry.output.address)
     .txInInlineDatumPresent()
-    .txInRedeemerValue(
-      { constructor: 0, fields: [{ bytes: paymentKeyHash }] },
-      "JSON",
-    )
+    .txInRedeemerValue(subscribeRedeemer(paymentKeyHash), "JSON")
     .txInScript(deployment.subscription.code)
     .mintPlutusScriptV3()
     .mint("1", deployment.subscriptionHash, referenceName)
     .mint("1", deployment.subscriptionHash, userName)
     .mintingScript(deployment.subscription.code)
-    .mintRedeemerValue(
-      { constructor: 0, fields: [{ bytes: paymentKeyHash }] },
-      "JSON",
-    );
+    .mintRedeemerValue(subscribeRedeemer(paymentKeyHash), "JSON");
 
   addInlineOutput(
     builder,
@@ -587,7 +615,7 @@ export async function topUp(
     await buildBase(wallet);
   const nextBalance = vault.balance + amount;
 
-  addVaultInput(builder, deployment, vault, mConStr1([]));
+  addVaultInput(builder, deployment, vault, subscriptionRedeemers.topUp);
   addInlineOutput(
     builder,
     deployment.scriptAddress,
@@ -630,14 +658,14 @@ export async function cancelSubscription(wallet: BrowserWallet, vault: VaultReco
   const userName = CIP68_222_PREFIX + memberName;
   const referenceName = vault.referenceUnit.slice(deployment.subscriptionHash.length);
 
-  addVaultInput(builder, deployment, vault, mConStr3([]));
+  addVaultInput(builder, deployment, vault, subscriptionRedeemers.cancel);
   builder
     .txIn(userToken.input.txHash, userToken.input.outputIndex, userToken.output.amount, userToken.output.address)
     .mintPlutusScriptV3()
     .mint("-1", deployment.subscriptionHash, referenceName)
     .mint("-1", deployment.subscriptionHash, userName)
     .mintingScript(deployment.subscription.code)
-    .mintRedeemerValue(mConStr1([]))
+    .mintRedeemerValue(subscriptionRedeemers.burnPair)
     .txOut(refundAddress, [lovelaceAsset(vault.balance)])
     .requiredSignerHash(holder)
     .changeAddress(refundAddress)
@@ -680,7 +708,7 @@ export async function chargeVaults(wallet: BrowserWallet, vaults: VaultRecord[])
   for (const vault of vaults) {
     const datum = utxoDatum(vault.utxo);
     const nextDue = slots.endTime + CYCLE_MS;
-    addVaultInput(builder, deployment, vault, mConStr2([]));
+    addVaultInput(builder, deployment, vault, subscriptionRedeemers.charge);
     addInlineOutput(
       builder,
       deployment.scriptAddress,
@@ -695,7 +723,7 @@ export async function chargeVaults(wallet: BrowserWallet, vaults: VaultRecord[])
     .withdrawalPlutusScriptV3()
     .withdrawal(deployment.rewardAddress, "0")
     .withdrawalScript(deployment.subscription.code)
-    .withdrawalRedeemerValue(mConStr0([]))
+    .withdrawalRedeemerValue(subscriptionRedeemers.batchCollect)
     .txOut(deployment.providerAddress, [lovelaceAsset(totalFee)])
     .requiredSignerHash(paymentKeyHash);
   addWalletFunding(builder, walletUtxos, collateral, address, [], changeAddress);

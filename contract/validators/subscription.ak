@@ -127,6 +127,10 @@ fn valid_subscription(
   expect registry: CIP68 = registry_data
   let next_id = rules.metadata_int(registry, #"6e6578745f6964")
   let registry_kind = rules.metadata_bytes(registry, #"6b696e64")
+  let seed_transaction_id =
+    rules.metadata_bytes(registry, #"736565645f74785f68617368")
+  let seed_output_index =
+    rules.metadata_int(registry, #"736565645f6f75747075745f696e646578")
 
   let lower = transaction.validity_range.lower_bound
   let upper = transaction.validity_range.upper_bound
@@ -135,7 +139,13 @@ fn valid_subscription(
   let due = rules.next_due_time(end)
   let owner_data: Data = owner
   let expected_member = rules.member_metadata(next_id, 1, due, owner_data)
-  let expected_registry = rules.registry_metadata(next_id + 1)
+  let expected_registry = rules.registry_metadata(
+    next_id + 1,
+    OutputReference {
+      transaction_id: seed_transaction_id,
+      output_index: seed_output_index,
+    },
+  )
 
   let registry_outputs = list.filter(transaction.outputs, fn(output) {
     output.address == script_address

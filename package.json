@@ -6,9 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app lib scripts",
-    "contracts:check": "cd contract/subvault && aiken check",
-    "contracts:build": "cd contract/subvault && aiken build && cd .. && cd .. && bun run scripts/sync-blueprint.ts"
+    "lint": "eslint app lib src scripts",
+    "test": "bun test",
+    "contracts:check": "cd contract && aiken check",
+    "contracts:build": "cd contract && aiken build && cd .. && bun run scripts/sync-blueprint.ts"
   },
   "dependencies": {
     "@aiken-lang/aikup": "^0.0.11",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/bun": "^1.4.5",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

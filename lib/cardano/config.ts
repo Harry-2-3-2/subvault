@@ -4,7 +4,6 @@ import {
   resolveScriptHash,
   serializePlutusScript,
   serializeRewardAddress,
-  mOutputReference,
   mPubKeyAddress,
   type PlutusScript,
 } from "@meshsdk/core";
@@ -21,7 +20,6 @@ export const MINIMUM_VAULT_LOVELACE = BigInt(2_000_000);
 
 export type Deployment = {
   providerAddress: string;
-  registrySeed: { txHash: string; outputIndex: number };
   registryPolicy: PlutusScript;
   registryPolicyId: string;
   subscription: PlutusScript;
@@ -60,19 +58,6 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-function getSeedReference(): { txHash: string; outputIndex: number } {
-  const txHash = requiredEnv("NEXT_PUBLIC_REGISTRY_SEED_TX_HASH");
-  const outputIndexText = requiredEnv("NEXT_PUBLIC_REGISTRY_SEED_OUTPUT_INDEX");
-  const outputIndex = Number(outputIndexText);
-  if (!/^[0-9a-f]{64}$/i.test(txHash)) {
-    throw new Error("NEXT_PUBLIC_REGISTRY_SEED_TX_HASH must be a 64-character transaction hash.");
-  }
-  if (!Number.isSafeInteger(outputIndex) || outputIndex < 0) {
-    throw new Error("NEXT_PUBLIC_REGISTRY_SEED_OUTPUT_INDEX must be a non-negative integer.");
-  }
-  return { txHash, outputIndex };
-}
-
 async function loadBlueprint(): Promise<Blueprint> {
   const response = await fetch("/contracts/plutus.json");
   if (!response.ok) {
@@ -102,7 +87,6 @@ export async function getDeployment(): Promise<Deployment> {
   if (deployment) return deployment;
 
   const providerAddress = requiredEnv("NEXT_PUBLIC_PROVIDER_ADDRESS");
-  const seed = getSeedReference();
   const providerAddressParts = deserializeAddress(providerAddress);
   if (!providerAddressParts.pubKeyHash) {
     throw new Error("NEXT_PUBLIC_PROVIDER_ADDRESS must have a public-key payment credential.");
@@ -111,7 +95,7 @@ export async function getDeployment(): Promise<Deployment> {
   const blueprint = await loadBlueprint();
   const registryCode = applyParamsToScript(
     findValidator(blueprint, ".registry_policy.mint"),
-    [mOutputReference(seed.txHash, seed.outputIndex)],
+    [providerAddressParts.pubKeyHash],
   );
   const registryPolicy: PlutusScript = { code: registryCode, version: "V3" };
   const registryPolicyId = resolveScriptHash(registryCode, "V3");
@@ -135,7 +119,6 @@ export async function getDeployment(): Promise<Deployment> {
 
   deployment = {
     providerAddress,
-    registrySeed: seed,
     registryPolicy,
     registryPolicyId,
     subscription,

@@ -4,16 +4,12 @@ import { BrowserWallet, deserializeAddress, type Wallet } from "@meshsdk/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getProviderPaymentKeyHash } from "@/lib/cardano/config";
 import {
-  cancelSubscription,
-  chargeVaults,
   fetchVaults,
   formatAda,
   formatCountdown,
-  initializeProtocol,
-  subscribe,
-  topUp,
   type VaultRecord,
 } from "@/lib/cardano/subscriptions";
+import { SubvaultTxBuilder } from "@/src/txbuilders/subvault.txbuilder";
 
 type Dialog = "subscribe" | "topup" | "cancel" | null;
 type BlockfrostConfirmation = {
@@ -294,17 +290,24 @@ export default function SubvaultApp() {
     }
   }
 
+  async function createTxBuilder(): Promise<SubvaultTxBuilder> {
+    if (!wallet) throw new Error("Connect a Preprod wallet before submitting a transaction.");
+    const builder = new SubvaultTxBuilder({ wallet });
+    await builder.initialize();
+    return builder;
+  }
+
   function performDialogAction() {
     if (!wallet) {
       setNotice("Connect a Preprod wallet before submitting a transaction.");
       return;
     }
     if (dialog === "subscribe") {
-      void runTransaction("Subscribe", () => subscribe(wallet, budget), true);
+      void runTransaction("Subscribe", async () => (await createTxBuilder()).subscribe(budget), true);
     } else if (dialog === "topup" && selectedMember) {
-      void runTransaction("Top-up", () => topUp(wallet, selectedMember, topupAmount), true);
+      void runTransaction("Top-up", async () => (await createTxBuilder()).topUp(selectedMember, topupAmount), true);
     } else if (dialog === "cancel" && selectedMember) {
-      void runTransaction("Cancel", () => cancelSubscription(wallet, selectedMember), true);
+      void runTransaction("Cancel", async () => (await createTxBuilder()).cancel(selectedMember), true);
     }
   }
 
@@ -313,7 +316,7 @@ export default function SubvaultApp() {
       setNotice("Connect the configured provider wallet before collecting.");
       return;
     }
-    void runTransaction(`Collect Member #${vault.id}`, () => chargeVaults(wallet, [vault]));
+    void runTransaction(`Collect Member #${vault.id}`, async () => (await createTxBuilder()).charge([vault]));
   }
 
   function collectBatch() {
@@ -323,7 +326,7 @@ export default function SubvaultApp() {
     }
     void runTransaction(
       `Batch collect ${eligibleCount} subscriptions`,
-      () => chargeVaults(wallet, eligibleVaults),
+      async () => (await createTxBuilder()).charge(eligibleVaults),
     );
   }
 
@@ -332,7 +335,7 @@ export default function SubvaultApp() {
       setNotice("Connect the configured provider wallet to initialize the registry.");
       return;
     }
-    void runTransaction("Initialize registry", () => initializeProtocol(wallet));
+    void runTransaction("Initialize registry", async () => (await createTxBuilder()).initializeRegistry());
   }
 
   const isPreprod = walletNetwork === 0;

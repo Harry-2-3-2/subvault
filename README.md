@@ -22,7 +22,7 @@ Requirements: Bun, Aiken, and the dependencies in `package.json`.
 ```bash
 bun install
 Copy-Item .env.example .env.local
-# Set the Preprod provider address and a provider-owned seed UTxO in .env.local.
+# Set the Preprod provider address and Blockfrost project ID in .env.local.
 bun run contracts:check
 bun run contracts:build
 bun run dev
@@ -38,12 +38,11 @@ fixed to Preprod. Never enter or share a wallet seed phrase with this applicatio
 
 1. Configure `NEXT_PUBLIC_PROVIDER_ADDRESS` to the provider's Preprod payment
    address.
-2. Configure a provider-owned, unspent Preprod UTxO as
-   `NEXT_PUBLIC_REGISTRY_SEED_TX_HASH` and
-   `NEXT_PUBLIC_REGISTRY_SEED_OUTPUT_INDEX`. This one-shot UTxO creates the
-   registry policy.
-3. Run `bun run contracts:build`, then start the app. The provider connects the
-   matching wallet and initializes the registry once. Initialization also
+2. Run `bun run contracts:build`, then start the app. At initialization, the
+   provider wallet automatically selects a spendable pure-ADA UTxO as the
+   one-shot registry seed. Its reference is recorded in the on-chain mint
+   redeemer and registry datum. The provider connects the matching wallet and
+   initializes the registry once. Initialization also
    registers the script reward credential used by batch/single charge
    validation.
 4. Set `BLOCKFROST_PREPROD_PROJECT_ID` in `.env.local` for server-side
@@ -60,7 +59,9 @@ signing key in environment files.
 
 ## On-chain design
 
-- The registry policy is parameterized by a one-shot provider seed UTxO.
+- The registry policy is parameterized by the provider payment key. Its mint
+  redeemer supplies a one-shot seed UTxO, which is consumed and recorded in the
+  registry datum on-chain.
 - The subscription validator is parameterized by the provider address and
   registry policy ID. It handles registry subscription, member vault spending,
   membership mint/burn, and the zero-withdrawal batch check.

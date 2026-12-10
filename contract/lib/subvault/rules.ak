@@ -1,6 +1,7 @@
 use aiken/collection/list
 use subvault/cip68
 use subvault/types.{CIP68}
+use cardano/transaction.{OutputReference}
 
 pub const cycle_milliseconds = 600_000
 pub const maximum_validity_window = 120_000
@@ -94,15 +95,36 @@ fn set_metadata(metadata: CIP68, key: ByteArray, value: Data) -> CIP68 {
   }
 }
 
-pub fn registry_metadata(next_id: Int) -> CIP68 {
+pub fn registry_metadata(next_id: Int, seed: OutputReference) -> CIP68 {
   let kind: Data = registry_kind
   let next: Data = next_id
+  let seed_transaction_id: Data = seed.transaction_id
+  let seed_output_index: Data = seed.output_index
   let kind_data: Data = kind_key
   let next_id_data: Data = next_id_key
+  let seed_transaction_id_data: Data = #"736565645f74785f68617368"
+  let seed_output_index_data: Data = #"736565645f6f75747075745f696e646578"
   CIP68 {
-    metadata: [Pair(kind_data, kind), Pair(next_id_data, next)],
+    metadata: [
+      Pair(kind_data, kind),
+      Pair(next_id_data, next),
+      Pair(seed_transaction_id_data, seed_transaction_id),
+      Pair(seed_output_index_data, seed_output_index),
+    ],
     version: 1,
   }
+}
+
+test registry_metadata_persists_seed_reference() {
+  let seed = OutputReference {
+    transaction_id: #"abcdef",
+    output_index: 7,
+  }
+  let registry = registry_metadata(1, seed)
+  metadata_bytes(registry, #"736565645f74785f68617368")
+    == seed.transaction_id
+    && metadata_int(registry, #"736565645f6f75747075745f696e646578")
+      == seed.output_index
 }
 
 pub fn member_metadata(

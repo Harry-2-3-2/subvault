@@ -3,7 +3,7 @@
 
 [[requirements]]
 name = "aiken-lang/stdlib"
-version = "v4.0.0"
+version = "v3.1.0"
 source = "github"
 
 [[requirements]]
@@ -23,7 +23,7 @@ source = "github"
 
 [[packages]]
 name = "aiken-lang/stdlib"
-version = "v4.0.0"
+version = "v3.1.0"
 requirements = []
 source = "github"
 
@@ -46,4 +46,4 @@ requirements = []
 source = "github"
 
 [etags]
-"aiken-lang/fuzz@v3" = [{ secs_since_epoch = 1796898772, nanos_since_epoch = 38406500 }, "e50b4b551afc5ca73975315ef1e73e587f73fe0570396ecc58e293d512e62f30"]
+"aiken-lang/fuzz@v3" = [{ secs_since_epoch = 1796903634, nanos_since_epoch = 348793700 }, "e50b4b551afc5ca73975315ef1e73e587f73fe0570396ecc58e293d512e62f30"]

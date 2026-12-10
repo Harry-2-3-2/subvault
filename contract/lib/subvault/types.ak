@@ -1,4 +1,5 @@
 use aiken/crypto.{VerificationKeyHash}
+use cardano/transaction.{OutputReference}
 
 pub type CIP68 {
   CIP68 {
@@ -20,7 +21,7 @@ pub type MintRedeemer {
 }
 
 pub type RegistryMintRedeemer {
-  MintRegistry
+  MintRegistry { seed: OutputReference }
 }
 
 pub type BatchRedeemer {
