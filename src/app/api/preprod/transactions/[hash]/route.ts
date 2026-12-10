@@ -9,7 +9,9 @@ export async function GET(
     return Response.json({ error: "Invalid transaction hash." }, { status: 400 });
   }
 
-  const projectId = process.env.BLOCKFROST_PREPROD_PROJECT_ID;
+  const projectId =
+    process.env.BLOCKFROST_PREPROD_PROJECT_ID?.trim() ||
+    process.env.BLOCKFROST_API_KEY?.trim();
   if (!projectId) {
     return Response.json(
       { error: "Server-side Blockfrost Preprod project ID is not configured." },

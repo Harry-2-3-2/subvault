@@ -1955,6 +1955,71 @@ input:focus-visible {
 }
 
 @media (max-width: 620px) {
+  .app-shell {
+    display: block;
+  }
+
+  .sidebar {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    z-index: 30;
+    width: auto;
+    height: 62px;
+    flex-direction: row;
+    justify-content: center;
+    padding: 7px;
+    border: 1px solid rgb(213 227 217 / 90%);
+    border-radius: 16px;
+    background: rgb(17 37 30 / 96%);
+    box-shadow: 0 12px 34px rgb(20 48 35 / 24%);
+    backdrop-filter: blur(14px);
+  }
+
+  .sidebar .brand,
+  .sidebar .workspace-label,
+  .sidebar .sidebar-bottom {
+    display: none;
+  }
+
+  .side-nav {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .nav-item {
+    min-height: 46px;
+    gap: 7px;
+  }
+
+  .nav-item > span {
+    display: inline;
+  }
+
+  .nav-count {
+    display: grid !important;
+  }
+
+  .main-column {
+    margin-left: 0;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+  }
+
+  .wallet-button {
+    max-width: 178px;
+  }
+
+  .content {
+    padding-bottom: 88px;
+  }
+
   .topbar {
     height: 56px;
     padding: 0 15px;

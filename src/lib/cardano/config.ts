@@ -56,13 +56,16 @@ export function getProvider(): BlockfrostProvider {
 }
 
 export function getProviderPaymentKeyHash(): string {
-  const hash = deserializeAddress(requiredEnv("NEXT_PUBLIC_PROVIDER_ADDRESS")).pubKeyHash;
+  const hash = deserializeAddress(requiredEnv("APP_WALLET_ADDRESS")).pubKeyHash;
   if (!hash) throw new Error("The configured provider address must have a public-key payment credential.");
   return hash;
 }
 
 function requiredEnv(name: string): string {
-  const value = process.env[name]?.trim();
+  const value =
+    name === "APP_WALLET_ADDRESS"
+      ? process.env.NEXT_PUBLIC_APP_WALLET_ADDRESS?.trim() || process.env.APP_WALLET_ADDRESS?.trim()
+      : process.env[name]?.trim();
   if (!value) throw new Error(`Missing ${name}. Copy .env.example to .env.local and configure it.`);
   return value;
 }
@@ -104,10 +107,10 @@ function findValidator(blueprint: Blueprint, suffix: string): string {
 export async function getDeployment(): Promise<Deployment> {
   if (deployment) return deployment;
 
-  const providerAddress = requiredEnv("NEXT_PUBLIC_PROVIDER_ADDRESS");
+  const providerAddress = requiredEnv("APP_WALLET_ADDRESS");
   const providerAddressParts = deserializeAddress(providerAddress);
   if (!providerAddressParts.pubKeyHash) {
-    throw new Error("NEXT_PUBLIC_PROVIDER_ADDRESS must have a public-key payment credential.");
+    throw new Error("APP_WALLET_ADDRESS must have a public-key payment credential.");
   }
 
   const blueprint = await loadBlueprint();

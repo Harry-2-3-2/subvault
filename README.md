@@ -37,7 +37,7 @@ fixed to Preprod. Never enter or share a wallet seed phrase with this applicatio
 
 ## Deployment setup
 
-1. Configure `NEXT_PUBLIC_PROVIDER_ADDRESS` to the provider's Preprod payment
+1. Configure `APP_WALLET_ADDRESS` to the provider's Preprod payment
    address.
 2. Run `bun run contracts:build`, then start the app. At initialization, the
    provider wallet automatically selects a spendable pure-ADA UTxO as the
@@ -46,7 +46,7 @@ fixed to Preprod. Never enter or share a wallet seed phrase with this applicatio
    initializes the registry once. Initialization also
    registers the script reward credential used by batch/single charge
    validation.
-4. Set `BLOCKFROST_PREPROD_PROJECT_ID` in `.env.local` for server-side
+3. Set `BLOCKFROST_PREPROD_PROJECT_ID` in `.env.local` for server-side
    transaction verification. Subscribers connect a Preprod wallet to subscribe,
    top up, or cancel. The provider connects the configured provider wallet to
    collect charges.
@@ -91,11 +91,11 @@ fees and collateral.
 No transactions have been submitted from this repository. Add verified
 Preprod transaction IDs only after signing and confirming each flow:
 
-| Flow | Preprod TxHash |
-| --- | --- |
-| Subscribe | Not available |
-| Top-up | Not available |
-| Cancel | Not available |
-| Single collect (tier discount) | Not available |
-| Late single collect | Not available |
-| Batch collect (3 vaults) | Not available |
+| Flow                           | Preprod TxHash |
+| ------------------------------ | -------------- |
+| Subscribe                      | Not available  |
+| Top-up                         | Not available  |
+| Cancel                         | Not available  |
+| Single collect (tier discount) | Not available  |
+| Late single collect            | Not available  |
+| Batch collect (3 vaults)       | Not available  |
