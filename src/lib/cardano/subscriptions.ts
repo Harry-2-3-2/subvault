@@ -488,6 +488,7 @@ export async function initializeProtocol(wallet: BrowserWallet): Promise<string>
     .mintingScript(deployment.registryPolicy.code)
     .mintRedeemerValue(
       registryMintRedeemer(seedUtxo.input.txHash, seedUtxo.input.outputIndex),
+      "JSON",
     )
     .txOut(deployment.scriptAddress, [
       lovelaceAsset(registryLovelace),
@@ -496,7 +497,7 @@ export async function initializeProtocol(wallet: BrowserWallet): Promise<string>
     .txOutInlineDatumValue(registryDatum, "JSON")
     .registerStakeCertificate(deployment.rewardAddress)
     .certificateScript(deployment.subscription.code, "V3")
-    .certificateRedeemerValue(subscriptionRedeemers.certificate)
+    .certificateRedeemerValue(subscriptionRedeemers.certificate, "JSON")
     .requiredSignerHash(paymentKeyHash)
     .invalidBefore(slots.start)
     .invalidHereafter(slots.end);
@@ -683,11 +684,11 @@ export async function cancelSubscription(wallet: BrowserWallet, vault: VaultReco
     .mintPlutusScriptV3()
     .mint("-1", deployment.subscriptionHash, referenceName)
     .mintingScript(deployment.subscription.code)
-    .mintRedeemerValue(subscriptionRedeemers.burnPair)
+    .mintRedeemerValue(subscriptionRedeemers.burnPair, "JSON")
     .mintPlutusScriptV3()
     .mint("-1", deployment.subscriptionHash, userName)
     .mintingScript(deployment.subscription.code)
-    .mintRedeemerValue(subscriptionRedeemers.burnPair)
+    .mintRedeemerValue(subscriptionRedeemers.burnPair, "JSON")
     .txOut(refundAddress, [lovelaceAsset(vault.balance)])
     .requiredSignerHash(holder)
     .changeAddress(refundAddress)
@@ -745,7 +746,7 @@ export async function chargeVaults(wallet: BrowserWallet, vaults: VaultRecord[])
     .withdrawalPlutusScriptV3()
     .withdrawal(deployment.rewardAddress, "0")
     .withdrawalScript(deployment.subscription.code)
-    .withdrawalRedeemerValue(subscriptionRedeemers.batchCollect)
+    .withdrawalRedeemerValue(subscriptionRedeemers.batchCollect, "JSON")
     .txOut(deployment.providerAddress, [lovelaceAsset(totalFee)])
     .requiredSignerHash(paymentKeyHash);
   addWalletFunding(builder, walletUtxos, collateral, address, [], changeAddress);

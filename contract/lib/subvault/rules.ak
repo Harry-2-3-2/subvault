@@ -202,6 +202,10 @@ pub fn batch_payment_matches(cycle_counts: List<Int>, provider_paid: Int) -> Boo
   expected > 0 && provider_paid == expected
 }
 
+pub fn subscription_fee_is_covered(provider_paid: Int) -> Bool {
+  provider_paid >= base_fee_lovelace
+}
+
 fn sum_fees(cycle_counts: List<Int>) -> Int {
   when cycle_counts is {
     [] -> 0
@@ -268,6 +272,12 @@ test batch_requires_exact_aggregate_payment() {
 test batch_rejects_underpayment_and_double_satisfaction() {
   !batch_payment_matches([1, 3, 6], 26_000_000)
     && !batch_payment_matches([1, 3, 6], 10_000_000)
+}
+
+test subscription_fee_accepts_provider_wallet_as_subscriber() {
+  subscription_fee_is_covered(base_fee_lovelace)
+    && subscription_fee_is_covered(base_fee_lovelace + 2_000_000)
+    && !subscription_fee_is_covered(base_fee_lovelace - 1)
 }
 
 test charge_datum_changes_once_and_preserves_member_identity() {

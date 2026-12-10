@@ -78,6 +78,9 @@ fees and collateral.
 - The subscription validator is parameterized by the provider address and
   registry policy ID. It handles registry subscription, member vault spending,
   membership mint/burn, and the zero-withdrawal batch check.
+- Subscription validation requires the provider to receive at least the base
+  fee, allowing the provider wallet to subscribe without counting its change as
+  an invalid exact-payment mismatch.
 - CIP-68 #100 reference tokens stay with the vault; #222 user tokens are sent
   to the subscriber. Vault state is kept in the inline datum.
 - Charge and batch transactions use the validator's zero-amount withdrawal

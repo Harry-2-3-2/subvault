@@ -9,15 +9,10 @@ let meshWallet: MeshWallet;
 const runCardanoIntegrationTests =
   process.env.RUN_CARDANO_INTEGRATION_TESTS === "true";
 
-async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
-  if (!/^(?:[0-9a-fA-F]{2})+$/.test(unsignedTx)) {
-    throw new Error(
-      `Unsigned transaction is not hex CBOR (length=${unsignedTx.length}, prefix=${unsignedTx.slice(0, 16)}).`,
-    );
+async function confirmTransaction(txHash: string): Promise<string> {
+  if (!/^[0-9a-fA-F]{64}$/.test(txHash)) {
+    throw new Error(`Transaction builder returned an invalid transaction hash: ${txHash}`);
   }
-  const signedTx = await meshWallet.signTx(unsignedTx, true);
-  const txHash = await meshWallet.submitTx(signedTx);
-
   await new Promise<void>((resolve) => {
     getProvider().onTxConfirmed(txHash, resolve, 600);
   });
@@ -61,8 +56,8 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
       });
       await builder.initialize();
 
-      const unsignedTx = await builder.initializeRegistry();
-      const txHash = await signSubmitAndConfirm(unsignedTx);
+      const txHash = await builder.initializeRegistry();
+      await confirmTransaction(txHash);
       console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
@@ -77,8 +72,8 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
       });
       await builder.initialize();
 
-      const unsignedTx = await builder.subscribe("12");
-      const txHash = await signSubmitAndConfirm(unsignedTx);
+      const txHash = await builder.subscribe("12");
+      await confirmTransaction(txHash);
       console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
@@ -98,8 +93,8 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
       );
       if (!vault) throw new Error("No vault owned by the test wallet is available.");
 
-      const unsignedTx = await builder.topUp(vault, "1");
-      const txHash = await signSubmitAndConfirm(unsignedTx);
+      const txHash = await builder.topUp(vault, "1");
+      await confirmTransaction(txHash);
       console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
@@ -117,8 +112,8 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
       const vault = (await builder.getWalletVaults()).at(0);
       if (!vault) throw new Error("No vault owned by the test wallet is available.");
 
-      const unsignedTx = await builder.cancel(vault);
-      const txHash = await signSubmitAndConfirm(unsignedTx);
+      const txHash = await builder.cancel(vault);
+      await confirmTransaction(txHash);
       console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
@@ -139,8 +134,8 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
         throw new Error("No due or insufficient Subvault is available to charge.");
       }
 
-      const unsignedTx = await builder.charge(dueVaults);
-      const txHash = await signSubmitAndConfirm(unsignedTx);
+      const txHash = await builder.charge(dueVaults);
+      await confirmTransaction(txHash);
       console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
