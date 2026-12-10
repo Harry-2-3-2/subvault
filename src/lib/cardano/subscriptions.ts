@@ -2,11 +2,6 @@ import {
   BrowserWallet,
   deserializeAddress,
   deserializeDatum,
-  mConStr0,
-  mConStr1,
-  mConStr2,
-  mConStr3,
-  mOutputReference,
   serializeData,
   SLOT_CONFIG_NETWORK,
   slotToBeginUnixTime,
@@ -37,20 +32,31 @@ export type Tier = keyof typeof SUBSCRIPTION_TIER_FEES;
 export type VaultStatus = "active" | "due" | "insufficient";
 
 export const subscriptionRedeemers = {
-  burnPair: mConStr1([]),
-  topUp: mConStr1([]),
-  charge: mConStr2([]),
-  cancel: mConStr3([]),
-  batchCollect: mConStr0([]),
-  certificate: mConStr0([]),
+  burnPair: { constructor: 1, fields: [] },
+  topUp: { constructor: 1, fields: [] },
+  charge: { constructor: 2, fields: [] },
+  cancel: { constructor: 3, fields: [] },
+  batchCollect: { constructor: 0, fields: [] },
+  certificate: { constructor: 0, fields: [] },
 } as const;
 
 export function registryMintRedeemer(txHash: string, outputIndex: number): object {
-  return mConStr0([mOutputReference(txHash, outputIndex)]);
+  return {
+    constructor: 0,
+    fields: [
+      {
+        constructor: 0,
+        fields: [{ bytes: txHash }, { int: outputIndex }],
+      },
+    ],
+  };
 }
 
 export function subscribeRedeemer(ownerHash: string): object {
-  return mConStr0([ownerHash]);
+  return {
+    constructor: 0,
+    fields: [{ bytes: ownerHash }],
+  };
 }
 
 export type VaultRecord = {
@@ -98,11 +104,21 @@ function asBytes(value: DataJson | undefined, field: string): string {
 
 function metadata(datum: DataJson): Map<string, DataJson> {
   const constructor = Object.getOwnPropertyDescriptor(datum, "constructor")?.value;
-  if (constructor !== 0 || !Array.isArray(datum.fields) || datum.fields.length !== 2) {
-    throw new Error("Vault inline datum is not a CIP-68 metadata datum.");
+  if (
+    Number(constructor) !== 0 ||
+    !Array.isArray(datum.fields) ||
+    datum.fields.length !== 2
+  ) {
+    throw new Error(
+      `Vault inline datum is not a CIP-68 metadata datum: constructor=${String(constructor)}, fields=${Array.isArray(datum.fields) ? datum.fields.length : "missing"}`,
+    );
   }
   const metadataMap = asRecord(datum.fields[0]);
-  if (!Array.isArray(metadataMap.map)) throw new Error("Vault datum metadata map is invalid.");
+  if (!Array.isArray(metadataMap.map)) {
+    throw new Error(
+      `Vault datum metadata map is invalid: keys=${Object.keys(metadataMap).join(",") || "none"}`,
+    );
+  }
   return new Map(
     metadataMap.map.map(({ k, v }) => {
       const key = asBytes(k, "metadata key");
@@ -567,6 +583,9 @@ export async function subscribe(wallet: BrowserWallet, budgetAda: string): Promi
     .txInScript(deployment.subscription.code)
     .mintPlutusScriptV3()
     .mint("1", deployment.subscriptionHash, referenceName)
+    .mintingScript(deployment.subscription.code)
+    .mintRedeemerValue(subscribeRedeemer(paymentKeyHash), "JSON")
+    .mintPlutusScriptV3()
     .mint("1", deployment.subscriptionHash, userName)
     .mintingScript(deployment.subscription.code)
     .mintRedeemerValue(subscribeRedeemer(paymentKeyHash), "JSON");
@@ -663,6 +682,9 @@ export async function cancelSubscription(wallet: BrowserWallet, vault: VaultReco
     .txIn(userToken.input.txHash, userToken.input.outputIndex, userToken.output.amount, userToken.output.address)
     .mintPlutusScriptV3()
     .mint("-1", deployment.subscriptionHash, referenceName)
+    .mintingScript(deployment.subscription.code)
+    .mintRedeemerValue(subscriptionRedeemers.burnPair)
+    .mintPlutusScriptV3()
     .mint("-1", deployment.subscriptionHash, userName)
     .mintingScript(deployment.subscription.code)
     .mintRedeemerValue(subscriptionRedeemers.burnPair)

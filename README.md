@@ -51,7 +51,7 @@ fixed to Preprod. Never enter or share a wallet seed phrase with this applicatio
    top up, or cancel. The provider connects the configured provider wallet to
    collect charges.
 
-The MeshJS transaction builder reads/evaluates through Koios Preprod and submits
+The MeshJS transaction builder reads/evaluates through Blockfrost Preprod and submits
 only via the connected wallet. After submission, a server-only Blockfrost
 Preprod endpoint independently checks the transaction hash and block. The
 Blockfrost project ID is never exposed to the browser. The `NEXT_PUBLIC_*`

@@ -10,6 +10,11 @@ const runCardanoIntegrationTests =
   process.env.RUN_CARDANO_INTEGRATION_TESTS === "true";
 
 async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
+  if (!/^(?:[0-9a-fA-F]{2})+$/.test(unsignedTx)) {
+    throw new Error(
+      `Unsigned transaction is not hex CBOR (length=${unsignedTx.length}, prefix=${unsignedTx.slice(0, 16)}).`,
+    );
+  }
   const signedTx = await meshWallet.signTx(unsignedTx, true);
   const txHash = await meshWallet.submitTx(signedTx);
 
@@ -44,6 +49,13 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
   test(
     "initializes the Subvault registry",
     async () => {
+      const state = await new SubvaultTxBuilder({
+        wallet: meshWallet as unknown as BrowserWallet,
+      }).getVaults();
+      if (state.initialized) {
+        console.log("Registry is already initialized; skipping redundant initialization.");
+        return;
+      }
       const builder = new SubvaultTxBuilder({
         wallet: meshWallet as unknown as BrowserWallet,
       });

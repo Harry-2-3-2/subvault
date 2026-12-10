@@ -7,9 +7,8 @@ import {
   mPubKeyAddress,
   type PlutusScript,
 } from "@meshsdk/core";
-import { KoiosProvider } from "@meshsdk/provider";
+import { BlockfrostProvider } from "@meshsdk/provider";
 
-const NETWORK = "preprod" as const;
 const NETWORK_ID = 0;
 const REGISTRY_TOKEN_NAME = "5355425641554c542d494e444558";
 
@@ -38,11 +37,21 @@ type Blueprint = {
   validators: BlueprintValidator[];
 };
 
-let provider: KoiosProvider | undefined;
+let provider: BlockfrostProvider | undefined;
 let deployment: Deployment | undefined;
 
-export function getProvider(): KoiosProvider {
-  if (!provider) provider = new KoiosProvider(NETWORK, "");
+export function getProvider(): BlockfrostProvider {
+  if (!provider) {
+    const projectId = process.env.NEXT_PUBLIC_BLOCKFROST_PREPROD_PROJECT_ID?.trim()
+      || process.env.BLOCKFROST_PREPROD_PROJECT_ID?.trim()
+      || process.env.BLOCKFROST_API_KEY?.trim();
+    if (!projectId) {
+      throw new Error(
+        "Missing Blockfrost project ID. Set NEXT_PUBLIC_BLOCKFROST_PREPROD_PROJECT_ID or BLOCKFROST_PREPROD_PROJECT_ID.",
+      );
+    }
+    provider = new BlockfrostProvider(projectId);
+  }
   return provider;
 }
 
@@ -59,6 +68,15 @@ function requiredEnv(name: string): string {
 }
 
 async function loadBlueprint(): Promise<Blueprint> {
+  if (typeof window === "undefined") {
+    const blueprint = await import("../../../public/contracts/plutus.json");
+    const validators = blueprint.default?.validators ?? blueprint.validators;
+    if (!Array.isArray(validators)) {
+      throw new Error("The generated Aiken blueprint has an invalid format.");
+    }
+    return { validators };
+  }
+
   const response = await fetch("/contracts/plutus.json");
   if (!response.ok) {
     throw new Error("Aiken blueprint is missing. Run `bun run contracts:build` before starting the app.");
