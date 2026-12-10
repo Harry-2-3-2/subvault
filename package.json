@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app lib src scripts",
+    "lint": "eslint src scripts",
     "test": "bun test",
     "contracts:check": "cd contract && aiken check",
     "contracts:build": "cd contract && aiken build && cd .. && bun run scripts/sync-blueprint.ts"

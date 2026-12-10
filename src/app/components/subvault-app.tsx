@@ -9,7 +9,8 @@ import {
   formatCountdown,
   type VaultRecord,
 } from "@/lib/cardano/subscriptions";
-import { SubvaultTxBuilder } from "@/src/txbuilders/subvault.txbuilder";
+import { getProtocolState } from "@/lib/cardano/protocol-state";
+import { SubvaultTxBuilder } from "@/txbuilders/subvault.txbuilder";
 
 type Dialog = "subscribe" | "topup" | "cancel" | null;
 type BlockfrostConfirmation = {
@@ -133,6 +134,10 @@ export default function SubvaultApp() {
   const [connecting, setConnecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [protocolLoadStatus, setProtocolLoadStatus] = useState<
+    "loading" | "ready" | "unavailable"
+  >("loading");
+  const [protocolLoadError, setProtocolLoadError] = useState("");
   const [filter, setFilter] = useState<"all" | "due" | "insufficient">("all");
   const [search, setSearch] = useState("");
   const [vaults, setVaults] = useState<VaultRecord[]>([]);
@@ -150,9 +155,20 @@ export default function SubvaultApp() {
   }, []);
 
   const refreshVaults = useCallback(async () => {
-    const snapshot = await fetchVaults();
+    let snapshot;
+    try {
+      snapshot = await fetchVaults();
+    } catch (error) {
+      setProtocolLoadStatus("unavailable");
+      setProtocolLoadError(
+        error instanceof Error ? error.message : "Could not read the Preprod protocol state.",
+      );
+      throw error;
+    }
     setVaults(snapshot.vaults);
     setInitialized(snapshot.initialized);
+    setProtocolLoadStatus("ready");
+    setProtocolLoadError("");
     if (wallet) {
       if ((await wallet.getNetworkId()) !== 0) {
         throw new Error("Connect a testnet wallet to view memberships and submit transactions.");
@@ -174,7 +190,10 @@ export default function SubvaultApp() {
         await refreshVaults();
       } catch (error) {
         if (active) {
-          setNotice(error instanceof Error ? error.message : "Could not read Preprod subscription state.");
+          setProtocolLoadStatus("unavailable");
+          setProtocolLoadError(
+            error instanceof Error ? error.message : "Could not read the Preprod protocol state.",
+          );
         }
       }
     };
@@ -201,6 +220,11 @@ export default function SubvaultApp() {
   const countdown = selectedMember && now !== null
     ? formatCountdown(selectedMember.nextChargeAt, now)
     : "--:--";
+  const protocolState = getProtocolState(
+    protocolLoadStatus,
+    initialized,
+    protocolLoadError,
+  );
 
   function openWalletSelection() {
     const providers = BrowserWallet.getInstalledWallets();
@@ -240,7 +264,8 @@ export default function SubvaultApp() {
       try {
         [snapshot, assets] = await Promise.all([fetchVaults(), instance.getBalance()]);
       } catch (error) {
-        setNotice(
+        setProtocolLoadStatus("unavailable");
+        setProtocolLoadError(
           `Connected to ${option.name}, but chain data is unavailable: ${
             error instanceof Error ? error.message : "unknown error"
           }`,
@@ -252,6 +277,8 @@ export default function SubvaultApp() {
       );
       setVaults(snapshot.vaults);
       setInitialized(snapshot.initialized);
+      setProtocolLoadStatus("ready");
+      setProtocolLoadError("");
       setMemberVaults(snapshot.vaults.filter((vault) => heldUnits.has(vault.userUnit)));
       setNotice(
         providerWarning
@@ -338,6 +365,15 @@ export default function SubvaultApp() {
     void runTransaction("Initialize registry", async () => (await createTxBuilder()).initializeRegistry());
   }
 
+  function retryVaults() {
+    void refreshVaults().catch((error: unknown) => {
+      setProtocolLoadStatus("unavailable");
+      setProtocolLoadError(
+        error instanceof Error ? error.message : "Could not read the Preprod protocol state.",
+      );
+    });
+  }
+
   const isPreprod = walletNetwork === 0;
 
   return (
@@ -386,15 +422,17 @@ export default function SubvaultApp() {
           {notice && <div className="notice" role="status"><Icon name="activity" size={16} /><span>{notice}</span><button aria-label="Đóng thông báo" onClick={() => setNotice("")}><Icon name="close" size={15} /></button></div>}
           <div className="page-intro">
             <div><div className="eyebrow"><span className="eyebrow-dot" />SUBVAULT PROTOCOL <span className="intro-separator">/</span> {section === "member" ? "MEMBERSHIP" : "OPERATIONS"}</div><h1>{section === "member" ? "Your membership" : "Provider dashboard"}</h1><p>{section === "member" ? "One small deposit. Your membership, always on." : "A real-time view of every subscription vault."}</p></div>
-            {section === "member" ? <button className="button button-primary" disabled={busy || !wallet || !initialized} onClick={() => setDialog("subscribe")}><Icon name="plus" size={16} />Subscribe to a plan</button> : !initialized ? <button className="button button-primary" disabled={busy || !isProvider} onClick={initializeRegistry}><Icon name="spark" size={16} />Initialize registry</button> : <button className="button button-primary" disabled={busy || !isProvider || eligibleCount === 0} onClick={collectBatch}><Icon name="bolt" size={16} />Collect eligible <span className="button-count">{eligibleCount}</span></button>}
+            {section === "member" ? <button className="button button-primary" disabled={busy || !wallet || !initialized || protocolState.kind !== "ready"} onClick={() => setDialog("subscribe")}><Icon name="plus" size={16} />Subscribe to a plan</button> : protocolState.kind === "uninitialized" ? <button className="button button-primary" disabled={busy || !isProvider} onClick={initializeRegistry}><Icon name="spark" size={16} />Initialize registry</button> : protocolState.kind === "ready" ? <button className="button button-primary" disabled={busy || !isProvider || eligibleCount === 0} onClick={collectBatch}><Icon name="bolt" size={16} />Collect eligible <span className="button-count">{eligibleCount}</span></button> : null}
           </div>
 
           {section === "member" ? (
             <>
-              {!walletAddress && <div className="demo-banner"><span className="demo-banner-icon"><Icon name="spark" size={17} /></span><span><b>Connect a wallet</b><span>Membership and vault data is read from the Preprod chain. No sample data is displayed.</span></span><button onClick={openWalletSelection}>Connect <Icon name="arrow" size={14} /></button></div>}
-              {!initialized && <div className="demo-banner"><span className="demo-banner-icon"><Icon name="shield" size={17} /></span><span><b>Registry not initialized</b><span>The provider must initialize the on-chain registry before members can subscribe.</span></span></div>}
-              {memberVaults.length > 1 && <label className="filter-button">Membership <select value={selectedMember?.id ?? ""} onChange={(event) => setSelectedMemberId(Number(event.target.value))}>{memberVaults.map((vault) => <option key={vault.id} value={vault.id}>Member #{vault.id}</option>)}</select></label>}
-              {selectedMember ? (
+              {protocolState.kind === "loading" && <div className="protocol-state loading" role="status"><Icon name="activity" size={17} /><span>{protocolState.message}</span></div>}
+              {protocolState.kind === "unavailable" && <div className="protocol-state unavailable" role="alert"><Icon name="help" size={17} /><span>{protocolState.message}</span><button className="text-button" onClick={retryVaults}>Retry</button></div>}
+              {protocolState.kind === "uninitialized" && <div className="demo-banner"><span className="demo-banner-icon"><Icon name="shield" size={17} /></span><span><b>Registry not initialized</b><span>{protocolState.message}</span></span></div>}
+              {protocolState.kind === "ready" && !walletAddress && <div className="demo-banner"><span className="demo-banner-icon"><Icon name="spark" size={17} /></span><span><b>Connect a wallet</b><span>Membership and vault data is read from the Preprod chain. No sample data is displayed.</span></span><button onClick={openWalletSelection}>Connect <Icon name="arrow" size={14} /></button></div>}
+              {protocolState.kind === "ready" && memberVaults.length > 1 && <label className="filter-button">Membership <select value={selectedMember?.id ?? ""} onChange={(event) => setSelectedMemberId(Number(event.target.value))}>{memberVaults.map((vault) => <option key={vault.id} value={vault.id}>Member #{vault.id}</option>)}</select></label>}
+              {protocolState.kind === "ready" && selectedMember ? (
                 <>
                   <div className="member-grid">
                     <article className="member-card">
@@ -423,12 +461,15 @@ export default function SubvaultApp() {
                   </section>
                   <div className="footnote"><Icon name="shield" size={14} /> The User NFT holder can cancel and receive the remaining ADA balance.</div>
                 </>
-              ) : (
+              ) : protocolState.kind === "ready" && initialized && walletAddress ? (
                 <section className="section-card"><div className="section-head"><div><h2>No membership found</h2><p>{walletAddress ? "This wallet does not hold a CIP-68 #222 token for a known vault." : "Connect a Preprod wallet to view or create a membership."}</p></div></div></section>
-              )}
+              ) : null}
             </>
           ) : (
             <>
+              {protocolState.kind === "loading" && <div className="protocol-state loading" role="status"><Icon name="activity" size={17} /><span>{protocolState.message}</span></div>}
+              {protocolState.kind === "unavailable" && <div className="protocol-state unavailable" role="alert"><Icon name="help" size={17} /><span>{protocolState.message}</span><button className="text-button" onClick={retryVaults}>Retry</button></div>}
+              {protocolState.kind !== "loading" && protocolState.kind !== "unavailable" && <>
               <div className="stats-grid">
                 <div className="stat-card"><span className="stat-label">TOTAL SUBSCRIPTIONS</span><div className="stat-value">{vaults.length}<span className="stat-trend"><Icon name="users" size={13} /> on-chain</span></div><span className="stat-sub">Indexed from the vault address</span></div>
                 <div className="stat-card"><span className="stat-label">READY TO COLLECT</span><div className="stat-value">{eligibleCount}<span className="stat-trend neutral"><Icon name="clock" size={13} /> of {vaults.length} vaults</span></div><span className="stat-sub">Due with a valid continuing output</span></div>
@@ -445,9 +486,10 @@ export default function SubvaultApp() {
                 <div className="table-footer"><span>Showing <b>{visibleVaults.length}</b> of {vaults.length} subscriptions</span><span>Minimum uses Preprod protocol parameters and 2 ADA contract floor <Icon name="help" size={14} /></span></div>
               </section>
               <div className="footnote"><Icon name="shield" size={14} /> Collection is enabled only for due vaults with enough ADA to preserve the minimum continuing output. Fees exclude transaction costs.</div>
+              </>}
             </>
           )}
-          <footer className="page-footer"><span>Subvault protocol <span>·</span> Built on Cardano</span><span><span className="footer-status" />{initialized ? "Registry initialized" : "Registry not initialized"} <span>·</span> Preprod</span></footer>
+          <footer className="page-footer"><span>Subvault protocol <span>·</span> Built on Cardano</span><span><span className={`footer-status ${protocolState.kind === "unavailable" ? "offline" : ""}`} />{protocolState.kind === "unavailable" ? "Protocol state unavailable" : protocolState.kind === "loading" ? "Loading protocol state" : initialized ? "Registry initialized" : "Registry not initialized"} <span>·</span> Preprod</span></footer>
         </div>
       </section>
 

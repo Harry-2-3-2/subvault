@@ -467,6 +467,50 @@ input:focus-visible {
   background: rgb(30 94 58 / 8%);
 }
 
+.protocol-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 13px 14px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.protocol-state > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.protocol-state > span {
+  flex: 1;
+}
+
+.protocol-state.loading {
+  border-color: #e3e8e4;
+  background: #fff;
+  color: #64736a;
+}
+
+.protocol-state.unavailable {
+  border-color: #edc9c4;
+  background: #fff4f2;
+  color: #8d3932;
+}
+
+.protocol-state.unavailable .text-button {
+  flex: 0 0 auto;
+  margin-top: -5px;
+  color: #963f37;
+}
+
+.footer-status.offline {
+  background: #c34a40;
+  box-shadow: 0 0 0 3px rgb(195 74 64 / 12%);
+}
+
 .page-intro {
   display: flex;
   align-items: flex-end;

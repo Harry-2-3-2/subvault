@@ -6,9 +6,10 @@ tokens, MeshJS, and Next.js.
 ## Current status
 
 The repository contains Aiken Plutus V3 validators in `contract/subvault/`, a
-MeshJS Preprod service layer, and a Next.js interface. The transaction service
-builds and submits transactions only after the connected CIP-30 wallet signs
-them. It does not store seed phrases or signing keys.
+MeshJS Preprod service layer, and a Next.js interface. Frontend and supporting
+TypeScript code, including the App Router and tests, live under `src/`. The
+transaction service builds and submits transactions only after the connected
+CIP-30 wallet signs them. It does not store seed phrases or signing keys.
 
 The Aiken sources compile and all 22 current Aiken checks pass. The transaction
 paths still require wallet-signed end-to-end Preprod verification before the
@@ -56,6 +57,14 @@ Preprod endpoint independently checks the transaction hash and block. The
 Blockfrost project ID is never exposed to the browser. The `NEXT_PUBLIC_*`
 settings are public deployment parameters, not secrets. Do not put a mnemonic or
 signing key in environment files.
+
+## Cardano integration tests
+
+The `src/tests/mesh.test.ts` suite is skipped by default. To run it against a
+funded Preprod wallet, set `RUN_CARDANO_INTEGRATION_TESTS=true` and
+`CARDANO_TEST_MNEMONIC` as shell process variables for the test command. Do not
+commit the mnemonic or place it in `.env.example`; the test will submit real
+transactions and require transaction fees and collateral.
 
 ## On-chain design
 

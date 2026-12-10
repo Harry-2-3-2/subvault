@@ -11,7 +11,7 @@ import {
   registryMintRedeemer,
   subscribeRedeemer,
   subscriptionRedeemers,
-} from "../../lib/cardano/subscriptions";
+} from "../lib/cardano/subscriptions";
 
 describe("SubvaultTxBuilder architecture", () => {
   test("exposes one Mesh builder for every redeemer action", () => {

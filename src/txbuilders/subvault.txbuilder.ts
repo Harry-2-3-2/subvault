@@ -7,7 +7,7 @@ import {
   initializeProtocol,
   subscribe,
   topUp,
-} from "../../lib/cardano/subscriptions";
+} from "../lib/cardano/subscriptions";
 
 export class SubvaultTxBuilder extends SubvaultAdapter {
   constructor({ wallet }: { wallet: BrowserWallet }) {

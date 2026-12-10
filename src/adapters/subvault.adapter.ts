@@ -4,12 +4,12 @@ import {
   getDeployment,
   getProvider,
   type Deployment,
-} from "../../lib/cardano/config";
+} from "../lib/cardano/config";
 import {
   fetchVaults,
   getWalletMemberVaults,
   type VaultRecord,
-} from "../../lib/cardano/subscriptions";
+} from "../lib/cardano/subscriptions";
 
 export class SubvaultAdapter {
   protected readonly wallet: BrowserWallet;
