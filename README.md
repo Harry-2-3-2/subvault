@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Subvault
 
-## Getting Started
+Subvault is a Cardano subscription-vault project using Aiken, CIP-68 membership
+tokens, MeshJS, and Next.js.
 
-First, run the development server:
+## Current status
+
+The current app is a responsive **UI prototype** for the member portal and
+provider dashboard. It includes CIP-30 wallet discovery/connection and local
+demo interactions for subscribe, top-up, cancel, and provider collection.
+
+**No Aiken validator, MeshJS transaction builder, or on-chain transaction
+submission is wired up yet.** The app labels local-only actions as demo
+interactions and does not report them as confirmed blockchain transactions.
+Do not use the sample membership or vault data as on-chain state.
+
+## Run locally
+
+Requirements: Bun and the dependencies in `package.json`.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+bun install
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). A Cardano CIP-30 wallet
+extension is optional for previewing the interface. Use a wallet configured for
+Preprod when testing wallet connection. Never enter or share a wallet seed
+phrase with this application.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Demo screens
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Member portal:** sample CIP-68 membership card, vault balance, payment
+  countdown, and activity.
+- **Provider dashboard:** sample active, due, and underfunded vaults; search,
+  status filter, and local-only single/batch collection actions.
+- Sample action confirmations explicitly state that no transaction was
+  submitted.
 
-## Learn More
+## Preprod transaction evidence
 
-To learn more about Next.js, take a look at the following resources:
+No transactions have been submitted from this repository. Add verified
+Preprod transaction IDs here only after the on-chain contracts and wallet
+transaction flows are implemented and tested:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Flow | Preprod TxHash |
+| --- | --- |
+| Subscribe | Not available |
+| Top-up | Not available |
+| Cancel | Not available |
+| Single collect (tier discount) | Not available |
+| Late single collect | Not available |
+| Batch collect (3 vaults) | Not available |
