@@ -11,7 +11,7 @@ TypeScript code, including the App Router and tests, live under `src/`. The
 transaction service builds and submits transactions only after the connected
 CIP-30 wallet signs them. It does not store seed phrases or signing keys.
 
-The Aiken sources compile and all 22 current Aiken checks pass. The transaction
+The Aiken sources compile and all current Aiken checks pass. The transaction
 paths still require wallet-signed end-to-end Preprod verification before the
 project should be treated as production-ready. No transaction IDs are claimed
 until those transactions are actually submitted and indexed.
@@ -65,7 +65,7 @@ transactions.
 
 The Cardano integration tests in `src/tests/mesh.test.ts` are skipped by
 default. To run them against a funded Preprod wallet, set
-`RUN_CARDANO_INTEGRATION_TESTS=true` and `CARDANO_TEST_MNEMONIC` as shell
+`RUN_CARDANO_INTEGRATION_TESTS=true` and `APP_MNEMONIC` as shell
 process variables for the test command. Do not commit the mnemonic or place it
 in `.env.example`; the tests submit real transactions and require transaction
 fees and collateral.

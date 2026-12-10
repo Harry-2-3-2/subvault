@@ -235,7 +235,7 @@ fn valid_subscription(
     member == expected_member,
     cip68.is_matching_pair(reference_asset, user_asset),
     valid_owner_token_output,
-    provider_paid >= rules.base_fee_lovelace,
+    provider_paid == rules.base_fee_lovelace,
   }
 }
 

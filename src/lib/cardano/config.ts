@@ -95,7 +95,7 @@ export async function getDeployment(): Promise<Deployment> {
   const blueprint = await loadBlueprint();
   const registryCode = applyParamsToScript(
     findValidator(blueprint, ".registry_policy.mint"),
-    [providerAddressParts.pubKeyHash],
+    [providerAddressParts.pubKeyHash, REGISTRY_TOKEN_NAME],
   );
   const registryPolicy: PlutusScript = { code: registryCode, version: "V3" };
   const registryPolicyId = resolveScriptHash(registryCode, "V3");
@@ -111,7 +111,7 @@ export async function getDeployment(): Promise<Deployment> {
   );
   const subscriptionCode = applyParamsToScript(
     findValidator(blueprint, ".subscription.mint"),
-    [providerAddressData, registryPolicyId],
+    [providerAddressData, registryPolicyId, REGISTRY_TOKEN_NAME],
   );
   const subscription: PlutusScript = { code: subscriptionCode, version: "V3" };
   const subscriptionHash = resolveScriptHash(subscriptionCode, "V3");

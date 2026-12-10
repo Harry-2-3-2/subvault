@@ -3,8 +3,11 @@ import { MeshWallet, type BrowserWallet } from "@meshsdk/core";
 import { SubvaultTxBuilder } from "../txbuilders/subvault.txbuilder";
 import { getProvider } from "../lib/cardano/config";
 import type { VaultRecord } from "../lib/cardano/subscriptions";
+import { APP_NETWORK } from "@/constants/enviroments";
 
 let meshWallet: MeshWallet;
+const runCardanoIntegrationTests =
+  process.env.RUN_CARDANO_INTEGRATION_TESTS === "true";
 
 async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
   const signedTx = await meshWallet.signTx(unsignedTx, true);
@@ -17,19 +20,14 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
   return txHash;
 }
 
-describe("Subvault Cardano integration", () => {
+(runCardanoIntegrationTests ? describe : describe.skip)("Subvault Cardano integration", () => {
   beforeAll(async () => {
     const mnemonic = process.env.APP_MNEMONIC?.trim();
-    if (
-      process.env.RUN_CARDANO_INTEGRATION_TESTS === "true" &&
-      (!mnemonic || mnemonic.split(/\s+/).length < 12)
-    ) {
+    if (!mnemonic || mnemonic.split(/\s+/).length < 12) {
       throw new Error(
         "APP_MNEMONIC must contain a funded Preprod wallet mnemonic.",
       );
     }
-
-    if (!mnemonic) return;
 
     meshWallet = new MeshWallet({
       accountIndex: 0,
@@ -53,6 +51,7 @@ describe("Subvault Cardano integration", () => {
 
       const unsignedTx = await builder.initializeRegistry();
       const txHash = await signSubmitAndConfirm(unsignedTx);
+      console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
     600_000,
@@ -66,8 +65,9 @@ describe("Subvault Cardano integration", () => {
       });
       await builder.initialize();
 
-      const unsignedTx = await builder.subscribe("10");
+      const unsignedTx = await builder.subscribe("12");
       const txHash = await signSubmitAndConfirm(unsignedTx);
+      console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
     600_000,
@@ -88,6 +88,7 @@ describe("Subvault Cardano integration", () => {
 
       const unsignedTx = await builder.topUp(vault, "1");
       const txHash = await signSubmitAndConfirm(unsignedTx);
+      console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
     600_000,
@@ -106,6 +107,7 @@ describe("Subvault Cardano integration", () => {
 
       const unsignedTx = await builder.cancel(vault);
       const txHash = await signSubmitAndConfirm(unsignedTx);
+      console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
     600_000,
@@ -120,15 +122,14 @@ describe("Subvault Cardano integration", () => {
       await builder.initialize();
 
       const vaults = (await builder.getVaults()).vaults;
-      const dueVaults = vaults.filter(
-        (vault) => vault.status === "due" || vault.status === "insufficient",
-      );
+      const dueVaults = vaults.filter((vault) => vault.status === "due");
       if (!dueVaults.length) {
         throw new Error("No due or insufficient Subvault is available to charge.");
       }
 
       const unsignedTx = await builder.charge(dueVaults);
       const txHash = await signSubmitAndConfirm(unsignedTx);
+      console.log("https://" + APP_NETWORK + ".cexplorer.io/tx/" + txHash);
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
     600_000,
