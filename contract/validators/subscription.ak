@@ -11,7 +11,6 @@ use cardano/certificate.{Certificate, RegisterCredential}
 use cardano/transaction.{
   Input, InlineDatum, Output, OutputReference, Transaction, find_input,
 }
-use registry_policy.{registry_token_name}
 use subvault/cip68
 use subvault/rules
 use subvault/types.{
@@ -19,56 +18,78 @@ use subvault/types.{
   MintRedeemer, Subscribe, TopUp, VaultRedeemer,
 }
 
-validator subscription(provider_address: Address, registry_policy: PolicyId) {
+// Validator subscription nhận tham số registry tại thời điểm biên dịch.
+// registry_token_name không còn là hằng số cứng trong contract.
+validator subscription(
+  provider_address: Address,
+  registry_policy: PolicyId,
+  registry_token_name: ByteArray,
+) {
+  // Nhánh mint xử lý việc mint hoặc burn cặp token thành viên CIP68.
   mint(
     redeemer: MintRedeemer,
     policy_id: PolicyId,
     transaction: Transaction,
   ) {
+    // Phân loại hành động mint theo redeemer.
     when redeemer is {
       MintPair { owner } ->
+        // MintPair yêu cầu chạy quy trình đăng ký subscription.
         valid_subscription(
           provider_address,
           registry_policy,
+          registry_token_name,
           policy_id,
           owner,
           transaction,
         )
+      // BurnPair yêu cầu burn đúng cặp reference/user token.
       BurnPair -> valid_pair_burn(policy_id, transaction)
     }
   }
 
+  // Nhánh spend xử lý UTxO registry hoặc vault thành viên.
   spend(
     datum_opt: Option<CIP68>,
     redeemer: VaultRedeemer,
     output_reference: OutputReference,
     transaction: Transaction,
   ) {
+    // Yêu cầu UTxO chi tiêu phải có datum CIP68.
     expect Some(datum) = datum_opt
+    // Tìm input hiện tại bằng output reference để xác định chính xác UTxO.
     expect Some(own_input) =
       find_input(transaction.inputs, output_reference)
+    // Lấy policy của vault từ payment credential của UTxO.
     expect Script(policy_id) = own_input.output.address.payment_credential
 
+    // Phân loại datum theo trường "kind".
     when rules.metadata_bytes(datum, #"6b696e64") is {
       #"7265676973747279" ->
+        // Datum registry chỉ cho phép đăng ký thành viên.
         when redeemer is {
           Subscribe { owner } ->
             valid_subscription(
               provider_address,
               registry_policy,
+              registry_token_name,
               policy_id,
               owner,
               transaction,
             )
+          // Các hành động khác không hợp lệ trên registry.
           _ -> False
         }
       #"6d656d626572" ->
+        // Datum member cho phép nạp tiền, yêu cầu charge hoặc hủy.
         when redeemer is {
           TopUp -> valid_top_up(own_input, policy_id, transaction)
           Charge -> valid_charge_request(own_input, policy_id, transaction)
           Cancel -> valid_cancel(own_input, policy_id, transaction)
+          // Redeemer Subscribe không hợp lệ với member datum.
           _ -> False
         }
+      // Từ chối mọi kind không được định nghĩa.
       _ -> False
     }
   }
@@ -108,6 +129,7 @@ validator subscription(provider_address: Address, registry_policy: PolicyId) {
 fn valid_subscription(
   provider_address: Address,
   registry_policy: PolicyId,
+  registry_token_name: ByteArray,
   membership_policy: PolicyId,
   owner: VerificationKeyHash,
   transaction: Transaction,

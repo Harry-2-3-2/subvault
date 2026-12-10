@@ -1,11 +1,8 @@
-import { describe, test, expect, beforeAll } from "bun:test";
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import { MeshWallet, type BrowserWallet } from "@meshsdk/core";
 import { SubvaultTxBuilder } from "../txbuilders/subvault.txbuilder";
 import { getProvider } from "../lib/cardano/config";
 import type { VaultRecord } from "../lib/cardano/subscriptions";
-
-const runCardanoIntegrationTest =
-  process.env.RUN_CARDANO_INTEGRATION_TESTS === "true" ? test : test.skip;
 
 let meshWallet: MeshWallet;
 
@@ -22,13 +19,13 @@ async function signSubmitAndConfirm(unsignedTx: string): Promise<string> {
 
 describe("Subvault Cardano integration", () => {
   beforeAll(async () => {
-    const mnemonic = process.env.CARDANO_TEST_MNEMONIC?.trim();
+    const mnemonic = process.env.APP_MNEMONIC?.trim();
     if (
       process.env.RUN_CARDANO_INTEGRATION_TESTS === "true" &&
       (!mnemonic || mnemonic.split(/\s+/).length < 12)
     ) {
       throw new Error(
-        "CARDANO_TEST_MNEMONIC must contain a funded Preprod wallet mnemonic.",
+        "APP_MNEMONIC must contain a funded Preprod wallet mnemonic.",
       );
     }
 
@@ -46,7 +43,7 @@ describe("Subvault Cardano integration", () => {
     });
     await meshWallet.init();
   });
-  runCardanoIntegrationTest(
+  test(
     "initializes the Subvault registry",
     async () => {
       const builder = new SubvaultTxBuilder({
@@ -61,7 +58,7 @@ describe("Subvault Cardano integration", () => {
     600_000,
   );
 
-  runCardanoIntegrationTest(
+  test(
     "subscribes to a vault",
     async () => {
       const builder = new SubvaultTxBuilder({
@@ -76,7 +73,7 @@ describe("Subvault Cardano integration", () => {
     600_000,
   );
 
-  runCardanoIntegrationTest(
+  test(
     "tops up a vault owned by the test wallet",
     async () => {
       const builder = new SubvaultTxBuilder({
@@ -96,7 +93,7 @@ describe("Subvault Cardano integration", () => {
     600_000,
   );
 
-  runCardanoIntegrationTest(
+  test(
     "cancels a vault owned by the test wallet",
     async () => {
       const builder = new SubvaultTxBuilder({
@@ -114,7 +111,7 @@ describe("Subvault Cardano integration", () => {
     600_000,
   );
 
-  runCardanoIntegrationTest(
+  test(
     "charges due vaults",
     async () => {
       const builder = new SubvaultTxBuilder({

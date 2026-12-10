@@ -17,6 +17,8 @@ fn registry_transaction(
   input_seed: OutputReference,
   signed_by_provider: Bool,
 ) -> Transaction {
+  // Tên registry dùng trong test; production cung cấp tên qua tham số validator.
+  let registry_token_name = #"5355425641554c542d494e444558"
   let datum: Data = rules.registry_metadata(1, redeemer_seed)
   mocktail_tx()
     |> tx_in(
@@ -26,7 +28,7 @@ fn registry_transaction(
         from_lovelace(5_000_000),
         address.from_verification_key(provider),
       )
-    |> mint(True, 1, policy_id, registry_script.registry_token_name)
+    |> mint(True, 1, policy_id, registry_token_name)
     |> tx_out(
         True,
         address.from_script(mock_policy_id(8)),
@@ -34,7 +36,7 @@ fn registry_transaction(
           from_lovelace(rules.minimum_vault_lovelace),
           from_asset(
             policy_id,
-            registry_script.registry_token_name,
+            registry_token_name,
             1,
           ),
         ),
@@ -50,10 +52,14 @@ fn run_registry(
   redeemer_seed: OutputReference,
   transaction: Transaction,
 ) -> Bool {
+  // Tạo redeemer chứa seed UTxO cần tiêu.
   let redeemer: RegistryMintRedeemer =
     MintRegistry { seed: redeemer_seed }
+  // Tạo tên asset registry cho invocation test.
+  let registry_token_name = #"5355425641554c542d494e444558"
   registry_script.registry_policy.mint(
     provider,
+    registry_token_name,
     redeemer,
     policy_id,
     transaction,

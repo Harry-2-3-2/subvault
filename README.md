@@ -60,11 +60,15 @@ signing key in environment files.
 
 ## Cardano integration tests
 
-The `src/tests/mesh.test.ts` suite is skipped by default. To run it against a
-funded Preprod wallet, set `RUN_CARDANO_INTEGRATION_TESTS=true` and
-`CARDANO_TEST_MNEMONIC` as shell process variables for the test command. Do not
-commit the mnemonic or place it in `.env.example`; the test will submit real
-transactions and require transaction fees and collateral.
+Run the unit tests with `bun run test`. They use Jest and do not submit
+transactions.
+
+The Cardano integration tests in `src/tests/mesh.test.ts` are skipped by
+default. To run them against a funded Preprod wallet, set
+`RUN_CARDANO_INTEGRATION_TESTS=true` and `CARDANO_TEST_MNEMONIC` as shell
+process variables for the test command. Do not commit the mnemonic or place it
+in `.env.example`; the tests submit real transactions and require transaction
+fees and collateral.
 
 ## On-chain design
 

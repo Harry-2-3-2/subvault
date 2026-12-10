@@ -64,9 +64,12 @@ fn burn_transaction(
 
 fn run_burn(policy_id: PolicyId, transaction: Transaction) -> Bool {
   let provider = address.from_verification_key(mock_pub_key_hash(1))
+  let registry_policy = mock_policy_id(8)
+  let registry_token_name = #"5355425641554c542d494e444558"
   vault_script.subscription.mint(
     provider,
-    mock_policy_id(8),
+    registry_policy,
+    registry_token_name,
     BurnPair,
     policy_id,
     transaction,
