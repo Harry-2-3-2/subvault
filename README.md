@@ -367,12 +367,12 @@ aiken fmt --check
 
 ### Integration test trên Preprod
 
-Các test trong `src/tests/mesh.test.ts` bị skip mặc định. Để bật:
+Các test trong `src/tests/mesh.test.ts` bị skip mặc định. Để chạy toàn bộ:
 
 ```bash
 $env:RUN_CARDANO_INTEGRATION_TESTS = "true"
 $env:APP_MNEMONIC = "..."
-bun run test
+bun run test:preprod
 ```
 
 Hoặc trên Bash:
@@ -380,7 +380,7 @@ Hoặc trên Bash:
 ```bash
 RUN_CARDANO_INTEGRATION_TESTS=true \
 APP_MNEMONIC="..." \
-bun run test
+bun run test:preprod
 ```
 
 Integration test thực hiện các giao dịch thật:
@@ -389,7 +389,30 @@ Integration test thực hiện các giao dịch thật:
 - subscribe;
 - top-up;
 - cancel;
-- charge due vaults.
+- charge đúng hạn ở mức Silver (9 ADA);
+- charge quá hạn chỉ một chu kỳ;
+- batch collect chính xác 3 vault.
+
+Các case charge phải chờ chu kỳ 10 phút; case charge quá hạn thêm 11 phút.
+Chạy từng case bằng tên test:
+
+```powershell
+$env:RUN_CARDANO_INTEGRATION_TESTS = "true"
+$env:APP_MNEMONIC = "..."
+bun run test:preprod:case "subscribes to a vault"
+bun run test:preprod:case "tops up a vault"
+bun run test:preprod:case "cancels a vault"
+bun run test:preprod:case "charges one vault on time"
+bun run test:preprod:case "charges one overdue vault"
+bun run test:preprod:case "charges exactly three due vaults"
+```
+
+Test tự tạo dữ liệu cần thiết cho case khi chưa có vault phù hợp. Mỗi giao
+dịch được xác nhận trên chain rồi ghi txhash, fee và tổng ExUnits vào
+[`test-results/preprod-txhashes.json`](./test-results/preprod-txhashes.json).
+Báo cáo Markdown tương ứng tại
+[`test-results/preprod-txhashes.md`](./test-results/preprod-txhashes.md).
+Chạy `bun run test-results:report` để tái tạo Markdown từ JSON.
 
 Ví test phải:
 
@@ -401,6 +424,27 @@ Ví test phải:
 > Không đặt mnemonic trong `.env.example`, `.env.local`, source code hoặc
 > commit history.
 
+## Bằng chứng nộp bài
+
+Các TxHash dưới đây phải được tạo bằng `RUN_CARDANO_INTEGRATION_TESTS=true`
+trên Preprod và phải khớp với commit được nộp. Không điền hash giả hoặc hash từ
+giao dịch không thuộc dự án. Tệp nguồn của bằng chứng là
+[`test-results/preprod-txhashes.json`](./test-results/preprod-txhashes.json).
+
+| Giao dịch | TxHash | Fee (lovelace) | ExUnits (mem/cpu) | Ghi chú |
+| --- | --- | ---: | ---: | --- |
+| Initialize registry | _chờ xác nhận_ | _chờ xác nhận_ | _chờ xác nhận_ | Seed one-shot |
+| Subscribe | _chờ xác nhận_ | _chờ xác nhận_ | _chờ xác nhận_ | Đúng 10 ADA kỳ 1 |
+| TopUp | _chờ xác nhận_ | _chờ xác nhận_ | _chờ xác nhận_ | Không đổi datum |
+| Cancel | _chờ xác nhận_ | _chờ xác nhận_ | _chờ xác nhận_ | Burn cặp 100/222 |
+| Charge đúng hạn | _chờ xác nhận_ | _chờ xác nhận_ | _chờ xác nhận_ | Có ít nhất một lần chạm tier giảm giá |
+| Charge quá hạn | _chờ xác nhận_ | _chờ xác nhận_ | _chờ xác nhận_ | Chỉ thu 1 kỳ |
+| Batch Collect | _chờ xác nhận_ | _chờ xác nhận_ | _chờ xác nhận_ | Chính xác 3 vault |
+
+Sau khi chạy test, fee được lấy từ transaction info và ExUnits được tổng hợp
+từ endpoint redeemers của Blockfrost. Bảng trên phải được cập nhật từ báo cáo
+JSON/Markdown trước khi nộp.
+
 ## Các lệnh có sẵn
 
 | Lệnh | Mô tả |
@@ -410,6 +454,9 @@ Ví test phải:
 | `bun run start` | Chạy production build. |
 | `bun run lint` | Chạy ESLint cho `src` và `scripts`. |
 | `bun run test` | Chạy Jest. |
+| `bun run test:preprod` | Chạy toàn bộ integration test Preprod. |
+| `bun run test:preprod:case "<tên test>"` | Chạy một case Preprod. |
+| `bun run test-results:report` | Tạo Markdown từ JSON bằng chứng. |
 | `bun run contracts:check` | Chạy Aiken checks/tests. |
 | `bun run contracts:build` | Build Aiken blueprint và copy sang `public/contracts/plutus.json`. |
 

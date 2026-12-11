@@ -301,10 +301,10 @@ pub fn batch_payment_matches(cycle_counts: List<Int>, provider_paid: Int) -> Boo
   expected > 0 && provider_paid == expected
 }
 
-// Kiểm tra provider đã trả đủ phí đăng ký tối thiểu.
-pub fn subscription_fee_is_covered(provider_paid: Int) -> Bool {
-  // Số tiền trả phải lớn hơn hoặc bằng phí cơ bản.
-  provider_paid >= base_fee_lovelace
+// Kiểm tra provider nhận đúng phí đăng ký kỳ đầu.
+pub fn subscription_fee_is_exact(provider_paid: Int) -> Bool {
+  // Không chấp nhận trả thiếu hoặc trả thừa phí kỳ đầu.
+  provider_paid == base_fee_lovelace
 }
 
 // Tính tổng phí cho danh sách số chu kỳ đã thanh toán.
@@ -405,12 +405,12 @@ test batch_rejects_underpayment_and_double_satisfaction() {
     && !batch_payment_matches([1, 3, 6], 10_000_000)
 }
 
-// Kiểm tra phí đăng ký chấp nhận ví provider làm subscriber.
-test subscription_fee_accepts_provider_wallet_as_subscriber() {
-  // Đúng mức phí hoặc cao hơn phải được chấp nhận; thấp hơn phải bị từ chối.
-  subscription_fee_is_covered(base_fee_lovelace)
-    && subscription_fee_is_covered(base_fee_lovelace + 2_000_000)
-    && !subscription_fee_is_covered(base_fee_lovelace - 1)
+// Kiểm tra phí đăng ký phải đúng tuyệt đối.
+test subscription_fee_requires_exact_base_fee() {
+  // Chỉ đúng mức phí cơ bản mới được chấp nhận.
+  subscription_fee_is_exact(base_fee_lovelace)
+    && !subscription_fee_is_exact(base_fee_lovelace - 1)
+    && !subscription_fee_is_exact(base_fee_lovelace + 1)
 }
 
 // Kiểm tra charge chỉ thay đổi đúng các trường cần thiết.

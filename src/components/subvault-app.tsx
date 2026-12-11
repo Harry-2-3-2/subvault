@@ -5,8 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getProviderPaymentKeyHash } from "@/lib/cardano/config";
 import {
   fetchVaults,
+  feeForNextCycle,
   formatAda,
   formatCountdown,
+  tierForCycles,
   type VaultRecord,
 } from "@/lib/cardano/subscriptions";
 import { getProtocolState } from "@/lib/cardano/protocol-state";
@@ -14,6 +16,7 @@ import { SubvaultTxBuilder } from "@/txbuilders/subvault.txbuilder";
 
 type Dialog = "subscribe" | "topup" | "cancel" | null;
 type UtilityDialog = "settings" | "profile" | null;
+type Theme = "light" | "dark";
 type BlockfrostConfirmation = {
   status: "confirmed";
   transactionHash: string;
@@ -40,10 +43,9 @@ type IconName =
   | "users"
   | "coins"
   | "layers"
-  | "spark";
-
-const tierPrice = (tier: VaultRecord["tier"]) =>
-  tier === "Gold" ? 8 : tier === "Silver" ? 9 : 10;
+  | "spark"
+  | "sun"
+  | "moon";
 
 function Icon({
   name,
@@ -75,6 +77,8 @@ function Icon({
     coins: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></>,
     layers: <><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></>,
     spark: <><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 15l1 2.5 2.5 1-2.5 1L19 22l-1-2.5-2.5-1 2.5-1L19 15Z" /></>,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" /></>,
+    moon: <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z" />,
   };
 
   return (
@@ -97,6 +101,22 @@ function Icon({
 
 function Ada({ amount, className = "" }: { amount: string | number; className?: string }) {
   return <span className={`ada ${className}`}><span className="ada-mark">₳</span>{amount}</span>;
+}
+
+function WalletLogo({ icon, name }: { icon: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <span className="wallet-option-icon" aria-hidden="true">
+      {!failed && icon ? (
+        // Wallet extensions provide dynamic data URLs that Next.js image optimization cannot process.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={icon} alt="" onError={() => setFailed(true)} />
+      ) : (
+        name.slice(0, 1).toUpperCase()
+      )}
+    </span>
+  );
 }
 
 async function verifyWithBlockfrost(txHash: string): Promise<string> {
@@ -124,6 +144,7 @@ async function verifyWithBlockfrost(txHash: string): Promise<string> {
 
 export default function SubvaultApp() {
   const [section, setSection] = useState<"member" | "provider">("member");
+  const [theme, setTheme] = useState<Theme>("light");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [utilityDialog, setUtilityDialog] = useState<UtilityDialog>(null);
   const [walletList, setWalletList] = useState<Wallet[]>([]);
@@ -131,6 +152,7 @@ export default function SubvaultApp() {
   const [showWalletMenu, setShowWalletMenu] = useState(false);
   const [walletAddress, setWalletAddress] = useState("");
   const [walletName, setWalletName] = useState("");
+  const [walletIcon, setWalletIcon] = useState("");
   const [walletNetwork, setWalletNetwork] = useState<number | null>(null);
   const [isProvider, setIsProvider] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -148,8 +170,29 @@ export default function SubvaultApp() {
   const [initialized, setInitialized] = useState(false);
   const [budget, setBudget] = useState("30");
   const [topupAmount, setTopupAmount] = useState("10");
+  const [topupMemberId, setTopupMemberId] = useState("");
   const [now, setNow] = useState<number | null>(null);
   const submissionLock = useRef(false);
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("subvault-theme");
+    const initialTheme: Theme =
+      savedTheme === "dark" || savedTheme === "light"
+        ? savedTheme
+        : window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+    document.documentElement.dataset.theme = initialTheme;
+    const timer = window.setTimeout(() => setTheme(initialTheme), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  function toggleTheme() {
+    const nextTheme: Theme = theme === "light" ? "dark" : "light";
+    setTheme(nextTheme);
+    document.documentElement.dataset.theme = nextTheme;
+    window.localStorage.setItem("subvault-theme", nextTheme);
+  }
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -219,6 +262,14 @@ export default function SubvaultApp() {
   }, [refreshVaults]);
 
   const selectedMember = memberVaults.find((vault) => vault.id === selectedMemberId) ?? memberVaults[0];
+  const topupVault =
+    vaults.find((vault) => vault.id === Number(topupMemberId)) ?? null;
+  const nextTier = selectedMember
+    ? tierForCycles(selectedMember.cycles + 1)
+    : "Bronze";
+  const nextFee = selectedMember
+    ? feeForNextCycle(selectedMember.cycles)
+    : BigInt(10_000_000);
   const visibleVaults = useMemo(
     () => vaults.filter((vault) => {
       const matchesFilter = filter === "all" || vault.status === filter;
@@ -262,6 +313,7 @@ export default function SubvaultApp() {
       setWallet(instance);
       setWalletAddress(address);
       setWalletName(option.name);
+      setWalletIcon(option.icon);
       setWalletNetwork(network);
       let providerWarning = "";
       try {
@@ -344,8 +396,8 @@ export default function SubvaultApp() {
     }
     if (dialog === "subscribe") {
       void runTransaction("Subscribe", async () => (await createTxBuilder()).subscribe(budget), true);
-    } else if (dialog === "topup" && selectedMember) {
-      void runTransaction("Top-up", async () => (await createTxBuilder()).topUp(selectedMember, topupAmount), true);
+    } else if (dialog === "topup" && topupVault) {
+      void runTransaction("Top-up", async () => (await createTxBuilder()).topUp(topupVault, topupAmount), true);
     } else if (dialog === "cancel" && selectedMember) {
       void runTransaction("Cancel", async () => (await createTxBuilder()).cancel(selectedMember), true);
     }
@@ -375,7 +427,13 @@ export default function SubvaultApp() {
       setNotice("Connect the configured provider wallet to initialize the registry.");
       return;
     }
+
     void runTransaction("Initialize registry", async () => (await createTxBuilder()).initializeRegistry());
+  }
+
+  function openTopUp() {
+    setTopupMemberId(selectedMember ? String(selectedMember.id) : "");
+    setDialog("topup");
   }
 
   function retryVaults() {
@@ -432,14 +490,15 @@ export default function SubvaultApp() {
           <div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14} /><b>{section === "member" ? "Member portal" : "Provider dashboard"}</b></div>
           <div className="topbar-right">
             <span className={`network-pill ${walletAddress && !isPreprod ? "network-warning" : ""}`}><span className="network-dot" />{walletAddress ? (isPreprod ? "Testnet · Preprod" : "Wrong network") : "Preprod"}</span>
+            <button className="icon-button topbar-settings" aria-label={theme === "light" ? "Bật chế độ tối" : "Bật chế độ sáng"} title={theme === "light" ? "Chế độ tối" : "Chế độ sáng"} onClick={toggleTheme}><Icon name={theme === "light" ? "moon" : "sun"} size={17} /></button>
             <button className="icon-button topbar-settings" aria-label="Open settings" onClick={() => setUtilityDialog("settings")}><Icon name="settings" size={17} /></button>
             <button className={`wallet-button ${walletAddress ? "wallet-connected" : ""}`} onClick={() => walletAddress ? setNotice("Ví đang kết nối: " + walletAddress) : showWalletMenu ? setShowWalletMenu(false) : openWalletSelection()}>
-              <Icon name="wallet" size={16} />{walletAddress ? `${walletName} · ${walletAddress.slice(0, 7)}…${walletAddress.slice(-5)}` : "Connect wallet"}
+              {walletAddress ? <WalletLogo icon={walletIcon} name={walletName} /> : <Icon name="wallet" size={16} />}{walletAddress ? `${walletName} · ${walletAddress.slice(0, 7)}…${walletAddress.slice(-5)}` : "Connect wallet"}
             </button>
             {!walletAddress && showWalletMenu && walletList.length > 0 && (
               <div className="wallet-menu">
                 <span className="wallet-menu-label">Chọn ví CIP-30</span>
-                {walletList.map((option) => <button key={option.id} onClick={() => connectWallet(option)} disabled={connecting}><span className="wallet-option-icon">{option.name.slice(0, 1).toUpperCase()}</span><span>{option.name}</span>{connecting ? "Connecting…" : <Icon name="chevron" size={14} />}</button>)}
+                {walletList.map((option) => <button key={option.id} onClick={() => connectWallet(option)} disabled={connecting}><WalletLogo icon={option.icon} name={option.name} /><span>{option.name}</span>{connecting ? "Connecting…" : <Icon name="chevron" size={14} />}</button>)}
               </div>
             )}
           </div>
@@ -472,9 +531,15 @@ export default function SubvaultApp() {
                       <div className="panel-heading"><div><span className="panel-kicker">VAULT BALANCE</span><h2>Subscription vault</h2></div><button className="icon-button" aria-label="Refresh vault data" disabled={busy} onClick={() => void refreshVaults().catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not refresh vault data."))}><Icon name="activity" /></button></div>
                       <div className="balance-amount"><Ada amount={formatAda(selectedMember.balance)} /><span className="balance-usd">Prepaid ADA</span></div>
                       <div className="balance-track"><span /></div>
-                      <div className="balance-foot"><span>{tierPrice(selectedMember.tier)} ADA per next cycle</span><span><button className="text-button" disabled={busy} onClick={() => setDialog("topup")}><Icon name="plus" size={14} />Add funds</button> <button className="text-button" disabled={busy} onClick={() => setDialog("cancel")}>Cancel</button></span></div>
+                      <div className="balance-foot">
+                        <span>{formatAda(nextFee)} ADA per next cycle</span>
+                        <span className="balance-actions">
+                          <button className="balance-action balance-action-primary" disabled={busy} onClick={openTopUp}><Icon name="plus" size={13} />Add funds</button>
+                          <button className="balance-action balance-action-danger" disabled={busy} onClick={() => setDialog("cancel")}>Cancel</button>
+                        </span>
+                      </div>
                       <div className="balance-divider" />
-                      <div className="next-charge"><span className="next-charge-icon"><Icon name="clock" size={17} /></span><span className="next-charge-copy"><b>{selectedMember.status === "active" ? "Next charge in" : "Charge is due"}</b><small>{selectedMember.tier} plan · {tierPrice(selectedMember.tier)} ADA per cycle</small></span><span className="countdown">{countdown}</span></div>
+                      <div className="next-charge"><span className="next-charge-icon"><Icon name="clock" size={17} /></span><span className="next-charge-copy"><b>{selectedMember.status === "active" ? "Next charge in" : "Charge is due"}</b><small>{nextTier} plan · {formatAda(nextFee)} ADA per cycle</small></span><span className="countdown">{countdown}</span></div>
                     </article>
                   </div>
                   <div className="metric-grid">
@@ -526,13 +591,14 @@ export default function SubvaultApp() {
           <span className="dialog-icon"><Icon name={dialog === "cancel" ? "shield" : dialog === "topup" ? "plus" : "spark"} size={20} /></span>
           <span className="panel-kicker">{dialog === "cancel" ? "MEMBERSHIP SETTINGS" : "SUBVAULT MEMBERSHIP"}</span>
           <h2 id="dialog-title">{dialog === "subscribe" ? "Start your membership" : dialog === "topup" ? "Add funds to your vault" : "Cancel membership?"}</h2>
-          <p className="dialog-description">{dialog === "subscribe" ? "Pay the first 10 ADA cycle and leave at least 2 ADA in the vault for its continuing output." : dialog === "topup" ? `Add funds to Member #${selectedMember?.id ?? "—"}. Any wallet may top up a vault.` : `The connected holder of User NFT #222 can cancel Member #${selectedMember?.id ?? "—"} and receive the remaining ADA. Both membership NFTs will be burned.`}</p>
+          <p className="dialog-description">{dialog === "subscribe" ? "Pay the first 10 ADA cycle and leave at least 2 ADA in the vault for its continuing output." : dialog === "topup" ? "Add funds to any on-chain vault by Member #. The wallet does not need to own the membership NFT." : `The connected holder of User NFT #222 can cancel Member #${selectedMember?.id ?? "—"} and receive the remaining ADA. Both membership NFTs will be burned.`}</p>
+          {dialog === "topup" && <label className="form-field"><span>Member number</span><span className="input-wrap"><input inputMode="numeric" placeholder="e.g. 1" value={topupMemberId} onChange={(event) => setTopupMemberId(event.target.value.replace(/\D/g, ""))} /></span>{topupMemberId && !topupVault && <small className="form-error">No vault exists for Member #{topupMemberId}.</small>}</label>}
           {dialog !== "cancel" && <label className="form-field"><span>{dialog === "subscribe" ? "Prepaid vault budget" : "Amount to add"} <small>(ADA)</small></span><span className="input-wrap"><input inputMode="decimal" value={dialog === "subscribe" ? budget : topupAmount} onChange={(event) => dialog === "subscribe" ? setBudget(event.target.value) : setTopupAmount(event.target.value)} /><span>₳</span></span></label>}
           {dialog === "cancel" && <div className="cancel-summary"><span>Current vault balance</span><b>{selectedMember ? formatAda(selectedMember.balance) : "—"} ₳</b></div>}
           {dialog === "subscribe" && <div className="fee-summary"><span>First cycle fee <b>10.00 ₳</b></span><span>Vault balance after fee <b>{Number.isFinite(Number(budget)) ? Math.max(0, Number(budget) - 10).toFixed(2) : "—"} ₳</b></span><span>First charge due <b>in 10 minutes</b></span></div>}
-          {dialog === "topup" && <div className="fee-summary"><span>Current vault balance <b>{selectedMember ? formatAda(selectedMember.balance) : "—"} ₳</b></span><span>No change to the current plan or membership tier.</span></div>}
+          {dialog === "topup" && <div className="fee-summary"><span>Target vault <b>{topupVault ? `Member #${topupVault.id}` : "Not selected"}</b></span><span>Current vault balance <b>{topupVault ? formatAda(topupVault.balance) : "—"} ₳</b></span><span>No change to the current plan or membership tier.</span></div>}
           {dialog === "cancel" && <div className="warning-box"><Icon name="help" size={15} /><span>This action is irreversible. The subscription will stop immediately.</span></div>}
-          <div className="dialog-actions"><button className="button button-quiet" disabled={busy} onClick={() => setDialog(null)}>Go back</button><button className={`button ${dialog === "cancel" ? "button-danger" : "button-primary"}`} disabled={busy || !wallet || (dialog === "subscribe" && (!initialized || !Number.isFinite(Number(budget)) || Number(budget) < 12)) || (dialog === "topup" && (!selectedMember || !Number.isFinite(Number(topupAmount)) || Number(topupAmount) <= 0)) || (dialog === "cancel" && !selectedMember)} onClick={performDialogAction}>{busy ? "Waiting for wallet…" : dialog === "subscribe" ? "Subscribe · 10 ₳ now" : dialog === "topup" ? "Add funds" : "Cancel and burn NFTs"}</button></div>
+          <div className="dialog-actions"><button className="button button-quiet" disabled={busy} onClick={() => setDialog(null)}>Go back</button><button className={`button ${dialog === "cancel" ? "button-danger" : "button-primary"}`} disabled={busy || !wallet || (dialog === "subscribe" && (!initialized || !Number.isFinite(Number(budget)) || Number(budget) < 12)) || (dialog === "topup" && (!topupVault || !Number.isFinite(Number(topupAmount)) || Number(topupAmount) <= 0)) || (dialog === "cancel" && !selectedMember)} onClick={performDialogAction}>{busy ? "Waiting for wallet…" : dialog === "subscribe" ? "Subscribe · 10 ₳ now" : dialog === "topup" ? "Add funds" : "Cancel and burn NFTs"}</button></div>
           <div className="demo-disclaimer"><Icon name="shield" size={13} /> Transaction is built locally and requires wallet approval.</div>
         </section>
       </div>}
@@ -550,6 +616,7 @@ export default function SubvaultApp() {
                 <div><span>Network</span><b>Cardano Preprod</b></div>
                 <div><span>Chain refresh</span><b>Every 20 seconds</b></div>
                 <div><span>Protocol</span><b>CIP-68 · 222 / 100</b></div>
+                <div><span>Appearance</span><button className="theme-switch" type="button" aria-pressed={theme === "dark"} onClick={toggleTheme}><Icon name={theme === "light" ? "moon" : "sun"} size={14} />{theme === "light" ? "Dark mode" : "Light mode"}</button></div>
               </div>
               <div className="dialog-actions"><button className="button button-primary" onClick={() => setUtilityDialog(null)}>Done</button></div>
             </>
