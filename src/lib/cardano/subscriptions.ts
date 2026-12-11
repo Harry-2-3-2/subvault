@@ -220,7 +220,7 @@ function memberUnits(id: number, policyId: string): { referenceUnit: string; use
 function getValiditySlots(latestBlock: {
   slot: string;
   time: number;
-}): { start: number; end: number; endTime: number } {
+}): { start: number; end: number; startTime: number; endTime: number } {
   const config = SLOT_CONFIG_NETWORK.preprod;
   const elapsedSlots = Math.max(
     0,
@@ -229,7 +229,12 @@ function getValiditySlots(latestBlock: {
   const end = Number(latestBlock.slot) + elapsedSlots + 30;
   const windowSlots = Math.ceil(MAX_TX_WINDOW_MS / config.slotLength);
   const start = end - windowSlots;
-  return { start, end, endTime: slotToBeginUnixTime(end, config) };
+  return {
+    start,
+    end,
+    startTime: slotToBeginUnixTime(start, config),
+    endTime: slotToBeginUnixTime(end, config),
+  };
 }
 
 function datumBalanceAfter(
@@ -595,6 +600,7 @@ async function signAndSubmit(builder: MeshTxBuilder, wallet: BrowserWallet): Pro
 type ValiditySlots = {
   start: number;
   end: number;
+  startTime: number;
   endTime: number;
 };
 
@@ -662,9 +668,14 @@ export function transactionSubmissionSlot(error: unknown): number | undefined {
 function validityAroundSlot(slot: number): ValiditySlots {
   const config = SLOT_CONFIG_NETWORK.preprod;
   const windowSlots = Math.ceil(MAX_TX_WINDOW_MS / config.slotLength);
-  const start = slot - Math.floor(windowSlots / 2);
+  const start = slot - 1;
   const end = start + windowSlots;
-  return { start, end, endTime: slotToBeginUnixTime(end, config) };
+  return {
+    start,
+    end,
+    startTime: slotToBeginUnixTime(start, config),
+    endTime: slotToBeginUnixTime(end, config),
+  };
 }
 
 async function signAndSubmitWithValidity(
@@ -682,7 +693,21 @@ async function signAndSubmitWithValidity(
       return await wallet.submitTx(signed);
     } catch (error) {
       const currentSlot = transactionSubmissionSlot(error);
-      if (attempt === 1 || currentSlot === undefined) throw error;
+      let serialized = error instanceof Error ? error.message : "";
+      try {
+        serialized += `\n${JSON.stringify(error)}`;
+      } catch {
+        // Keep the error message when the provider error is not serializable.
+      }
+      if (
+        attempt === 1 ||
+        currentSlot === undefined ||
+        !/OutsideValidityIntervalUTxO|invalidHereafter|invalidBefore/i.test(
+          serialized,
+        )
+      ) {
+        throw error;
+      }
       slots = validityAroundSlot(currentSlot);
     }
   }
