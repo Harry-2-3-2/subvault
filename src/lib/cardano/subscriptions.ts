@@ -3,6 +3,7 @@ import {
   deserializeAddress,
   deserializeDatum,
   mPubKeyAddress,
+  serializeAddressObj,
   serializeData,
   SLOT_CONFIG_NETWORK,
   slotToBeginUnixTime,
@@ -423,7 +424,7 @@ export async function findDistinctChangeAddress(
   if (!paymentKeyHash) {
     throw new Error("The provider address must have a public-key payment credential.");
   }
-  const alternateAddress = mPubKeyAddress(paymentKeyHash);
+  const alternateAddress = serializeAddressObj(mPubKeyAddress(paymentKeyHash), 0);
   if (alternateAddress.toLowerCase() === forbiddenAddress.toLowerCase()) {
     throw new Error(
       "The provider wallet must expose a second address for transaction change. The provider address cannot also receive change because the on-chain collector checks the exact fee amount.",

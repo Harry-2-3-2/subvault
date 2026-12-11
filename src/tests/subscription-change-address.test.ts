@@ -1,13 +1,16 @@
 import { describe, expect, test } from "@jest/globals";
-import { mPubKeyAddress } from "@meshsdk/core";
+import { mPubKeyAddress, serializeAddressObj } from "@meshsdk/core";
 import { findDistinctChangeAddress } from "../lib/cardano/subscriptions";
 
 const PAYMENT_KEY_HASH = "00".repeat(28);
 
 describe("provider collection change address", () => {
   test("uses a wallet address other than the provider address", async () => {
-    const providerAddress = mPubKeyAddress(PAYMENT_KEY_HASH);
-    const alternateAddress = mPubKeyAddress(PAYMENT_KEY_HASH, "11".repeat(28));
+    const providerAddress = serializeAddressObj(mPubKeyAddress(PAYMENT_KEY_HASH), 0);
+    const alternateAddress = serializeAddressObj(
+      mPubKeyAddress(PAYMENT_KEY_HASH, "11".repeat(28)),
+      0,
+    );
 
     await expect(
       findDistinctChangeAddress(
@@ -22,7 +25,7 @@ describe("provider collection change address", () => {
   });
 
   test("rejects an enterprise provider wallet without a second address", async () => {
-    const providerAddress = mPubKeyAddress(PAYMENT_KEY_HASH);
+    const providerAddress = serializeAddressObj(mPubKeyAddress(PAYMENT_KEY_HASH), 0);
 
     await expect(
       findDistinctChangeAddress(
