@@ -1,5 +1,10 @@
 import { beforeAll, describe, expect, test } from "@jest/globals";
-import { MeshWallet, type BrowserWallet } from "@meshsdk/core";
+import {
+  deserializeAddress,
+  MeshWallet,
+  serializeAddressObj,
+  type BrowserWallet,
+} from "@meshsdk/core";
 import { APP_NETWORK } from "@/constants/enviroments";
 import { getDeployment, getProvider } from "../lib/cardano/config";
 import {
@@ -205,6 +210,42 @@ function createBuilder(): SubvaultTxBuilder {
   });
 }
 
+async function createCollectionBuilder(): Promise<SubvaultTxBuilder> {
+  const providerAddress = process.env.APP_WALLET_ADDRESS?.trim();
+  if (!providerAddress) {
+    throw new Error("APP_WALLET_ADDRESS is required for collection.");
+  }
+  const paymentKeyHash = deserializeAddress(providerAddress).pubKeyHash;
+  if (!paymentKeyHash) {
+    throw new Error("APP_WALLET_ADDRESS must have a public-key payment credential.");
+  }
+  const enterpriseAddress = serializeAddressObj(
+    {
+      constructor: 0,
+      fields: [
+        { constructor: 0, fields: [{ bytes: paymentKeyHash }] },
+        { constructor: 1, fields: [] },
+      ],
+    },
+    0,
+  );
+  const baseAddress = await meshWallet.getChangeAddress();
+  const collectionWallet = {
+    getNetworkId: meshWallet.getNetworkId.bind(meshWallet),
+    getChangeAddress: async () => enterpriseAddress,
+    getUsedAddresses: async () => [baseAddress, enterpriseAddress],
+    getUnusedAddresses: async () => [],
+    getUtxos: meshWallet.getUtxos.bind(meshWallet),
+    getCollateral: meshWallet.getCollateral.bind(meshWallet),
+    getBalance: meshWallet.getBalance.bind(meshWallet),
+    signTx: meshWallet.signTx.bind(meshWallet),
+    submitTx: meshWallet.submitTx.bind(meshWallet),
+  } as unknown as BrowserWallet;
+  const builder = new SubvaultTxBuilder({ wallet: collectionWallet });
+  await builder.initialize();
+  return builder;
+}
+
 async function createInitializedBuilder(): Promise<SubvaultTxBuilder> {
   const builder = createBuilder();
   await builder.initialize();
@@ -359,7 +400,8 @@ async function createInitializedBuilder(): Promise<SubvaultTxBuilder> {
     async () => {
       const builder = await createInitializedBuilder();
       const batch = await waitForDueVaultBatch(builder);
-      const txHash = await builder.charge(batch);
+      const collectionBuilder = await createCollectionBuilder();
+      const txHash = await collectionBuilder.charge(batch);
       await confirmAndRecord("batchCollect", txHash);
 
       expect(batch).toHaveLength(BATCH_SIZE);

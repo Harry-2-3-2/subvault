@@ -2,8 +2,6 @@ import {
   BrowserWallet,
   deserializeAddress,
   deserializeDatum,
-  mPubKeyAddress,
-  serializeAddressObj,
   serializeData,
   SLOT_CONFIG_NETWORK,
   slotToBeginUnixTime,
@@ -17,6 +15,7 @@ import {
   CIP68_222_PREFIX,
   getDeployment,
   getProvider,
+  getProviderPaymentKeyHash,
   MINIMUM_VAULT_LOVELACE,
   type Deployment,
 } from "./config";
@@ -420,17 +419,9 @@ export async function findDistinctChangeAddress(
   );
   if (distinct) return distinct;
 
-  const paymentKeyHash = deserializeAddress(forbiddenAddress).pubKeyHash;
-  if (!paymentKeyHash) {
-    throw new Error("The provider address must have a public-key payment credential.");
-  }
-  const alternateAddress = serializeAddressObj(mPubKeyAddress(paymentKeyHash), 0);
-  if (alternateAddress.toLowerCase() === forbiddenAddress.toLowerCase()) {
-    throw new Error(
-      "The provider wallet must expose a second address for transaction change. The provider address cannot also receive change because the on-chain collector checks the exact fee amount.",
-    );
-  }
-  return alternateAddress;
+  throw new Error(
+    "The provider wallet must expose a second address for transaction change. The provider address cannot also receive change because the on-chain collector checks the exact fee amount.",
+  );
 }
 
 function addVaultInput(builder: MeshTxBuilder, deployment: Deployment, vault: VaultRecord, redeemer: object): void {
@@ -825,7 +816,6 @@ export async function chargeVaults(wallet: BrowserWallet, vaults: VaultRecord[])
     const changeAddress = await findDistinctChangeAddress(
       wallet,
       deployment.providerAddress,
-      walletUtxos,
     );
     for (const vault of vaults) {
       const datum = utxoDatum(vault.utxo);
@@ -847,7 +837,7 @@ export async function chargeVaults(wallet: BrowserWallet, vaults: VaultRecord[])
       .withdrawalScript(deployment.subscription.code)
       .withdrawalRedeemerValue(subscriptionRedeemers.batchCollect, "JSON")
       .txOut(deployment.providerAddress, [lovelaceAsset(totalFee)])
-      .requiredSignerHash(paymentKeyHash)
+      .requiredSignerHash(getProviderPaymentKeyHash())
       .invalidBefore(validity.start)
       .invalidHereafter(validity.end);
     addWalletFunding(builder, walletUtxos, collateral, address, [], changeAddress);
