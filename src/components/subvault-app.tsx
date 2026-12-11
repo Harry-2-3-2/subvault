@@ -13,6 +13,7 @@ import { getProtocolState } from "@/lib/cardano/protocol-state";
 import { SubvaultTxBuilder } from "@/txbuilders/subvault.txbuilder";
 
 type Dialog = "subscribe" | "topup" | "cancel" | null;
+type UtilityDialog = "settings" | "profile" | null;
 type BlockfrostConfirmation = {
   status: "confirmed";
   transactionHash: string;
@@ -124,6 +125,7 @@ async function verifyWithBlockfrost(txHash: string): Promise<string> {
 export default function SubvaultApp() {
   const [section, setSection] = useState<"member" | "provider">("member");
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [utilityDialog, setUtilityDialog] = useState<UtilityDialog>(null);
   const [walletList, setWalletList] = useState<Wallet[]>([]);
   const [wallet, setWallet] = useState<BrowserWallet | null>(null);
   const [showWalletMenu, setShowWalletMenu] = useState(false);
@@ -153,6 +155,17 @@ export default function SubvaultApp() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (!busy) setDialog(null);
+      setUtilityDialog(null);
+      setShowWalletMenu(false);
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [busy]);
 
   const refreshVaults = useCallback(async () => {
     let snapshot;
@@ -374,6 +387,19 @@ export default function SubvaultApp() {
     });
   }
 
+  async function copyWalletAddress() {
+    if (!walletAddress) {
+      setNotice("Connect a wallet before copying its address.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(walletAddress);
+      setNotice("Wallet address copied to clipboard.");
+    } catch {
+      setNotice("Could not copy the wallet address. Select it from your wallet instead.");
+    }
+  }
+
   const isPreprod = walletNetwork === 0;
 
   return (
@@ -385,19 +411,19 @@ export default function SubvaultApp() {
         </a>
         <div className="workspace-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
-          <button className={`nav-item ${section === "member" ? "selected" : ""}`} onClick={() => setSection("member")}>
+          <button className={`nav-item ${section === "member" ? "selected" : ""}`} aria-current={section === "member" ? "page" : undefined} onClick={() => setSection("member")}>
             <Icon name="grid" /><span>Member portal</span>
           </button>
-          <button className={`nav-item ${section === "provider" ? "selected" : ""}`} onClick={() => setSection("provider")}>
+          <button className={`nav-item ${section === "provider" ? "selected" : ""}`} aria-current={section === "provider" ? "page" : undefined} onClick={() => setSection("provider")}>
             <Icon name="layers" /><span>Provider dashboard</span>            <span className="nav-count">{vaults.length}</span>
           </button>
         </nav>
         <div className="sidebar-bottom">
-          <div className="network-card"><span className="network-dot" /><span><b>Cardano Preprod</b><small>Test network</small></span><Icon name="chevron" size={15} /></div>
+          <button className="network-card" onClick={() => setNotice("Subvault is configured for Cardano Preprod. Wallet transactions and chain reads use testnet data.")}><span className="network-dot" /><span><b>Cardano Preprod</b><small>Test network</small></span><Icon name="chevron" size={15} /></button>
           <div className="side-divider" />
-          <button className="nav-item muted"><Icon name="help" /><span>Documentation</span><Icon name="external" size={14} /></button>
-          <button className="nav-item muted"><Icon name="settings" /><span>Settings</span></button>
-          <div className="profile-row"><div className="avatar">S</div><span className="profile-copy"><b>{walletName || "Subvault"}</b><small>{isProvider ? "Provider wallet" : "Preprod workspace"}</small></span><Icon name="more" size={17} /></div>
+          <a className="nav-item muted" href="https://docs.cardano.org/" target="_blank" rel="noreferrer"><Icon name="help" /><span>Documentation</span><Icon name="external" size={14} /></a>
+          <button className="nav-item muted" onClick={() => setUtilityDialog("settings")}><Icon name="settings" /><span>Settings</span></button>
+          <button className="profile-row" onClick={() => setUtilityDialog("profile")}><div className="avatar">{(walletName || "S").slice(0, 1).toUpperCase()}</div><span className="profile-copy"><b>{walletName || "Subvault"}</b><small>{isProvider ? "Provider wallet" : "Preprod workspace"}</small></span><Icon name="more" size={17} /></button>
         </div>
       </aside>
 
@@ -406,6 +432,7 @@ export default function SubvaultApp() {
           <div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14} /><b>{section === "member" ? "Member portal" : "Provider dashboard"}</b></div>
           <div className="topbar-right">
             <span className={`network-pill ${walletAddress && !isPreprod ? "network-warning" : ""}`}><span className="network-dot" />{walletAddress ? (isPreprod ? "Testnet · Preprod" : "Wrong network") : "Preprod"}</span>
+            <button className="icon-button topbar-settings" aria-label="Open settings" onClick={() => setUtilityDialog("settings")}><Icon name="settings" size={17} /></button>
             <button className={`wallet-button ${walletAddress ? "wallet-connected" : ""}`} onClick={() => walletAddress ? setNotice("Ví đang kết nối: " + walletAddress) : showWalletMenu ? setShowWalletMenu(false) : openWalletSelection()}>
               <Icon name="wallet" size={16} />{walletAddress ? `${walletName} · ${walletAddress.slice(0, 7)}…${walletAddress.slice(-5)}` : "Connect wallet"}
             </button>
@@ -478,7 +505,7 @@ export default function SubvaultApp() {
               </div>
               {!isProvider && <div className="demo-banner"><span className="demo-banner-icon"><Icon name="shield" size={17} /></span><span><b>Provider actions locked</b><span>Connect the provider wallet configured for this contract to initialize or collect.</span></span></div>}
               <section className="section-card provider-card">
-                <div className="section-head provider-section-head"><div><h2>Subscription vaults <span className="table-count">{vaults.length}</span></h2><p>Each charge processes exactly one cycle, even if overdue.</p></div><div className="table-tools"><label className="search-box"><span>⌕</span><input aria-label="Search members" placeholder="Search members" value={search} onChange={(event) => setSearch(event.target.value)} /></label><button className="filter-button" onClick={() => setFilter(filter === "all" ? "due" : filter === "due" ? "insufficient" : "all")}><Icon name="activity" size={15} />{filter === "all" ? "All status" : filter === "due" ? "Due only" : "Needs funds"}<span className="filter-chevron">⌄</span></button></div></div>
+                <div className="section-head provider-section-head"><div><h2>Subscription vaults <span className="table-count">{vaults.length}</span></h2><p>Each charge processes exactly one cycle, even if overdue.</p></div><div className="table-tools"><label className="search-box"><span>⌕</span><input aria-label="Search members" placeholder="Search members" value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><Icon name="close" size={13} /></button>}</label><button className={`filter-button ${filter !== "all" ? "filter-active" : ""}`} onClick={() => setFilter(filter === "all" ? "due" : filter === "due" ? "insufficient" : "all")}><Icon name="activity" size={15} />{filter === "all" ? "All status" : filter === "due" ? "Due only" : "Needs funds"}<span className="filter-chevron">⌄</span></button></div></div>
                 <div className="vault-table-wrap"><table className="vault-table"><thead><tr><th>MEMBER</th><th>TIER</th><th>PAID CYCLES</th><th>VAULT BALANCE</th><th>STATUS</th><th>NEXT CHARGE</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
                   {visibleVaults.map((vault) => <tr key={vault.id}><td><span className="member-id"><span className="table-avatar">{String(vault.id).padStart(2, "0")}</span><span><b>Member #{vault.id}</b><small>{vault.ownerHash}</small></span></span></td><td><span className={`tier-label ${vault.tier.toLowerCase()}`}><span />{vault.tier}</span></td><td>{String(vault.cycles).padStart(2, "0")} <span className="muted-cell">cycles</span></td><td><b className="balance-cell">{formatAda(vault.balance)} ₳</b><small className="min-utxo-note">Min. continuing output {formatAda(vault.minimumContinuingLovelace)} ₳</small></td><td><span className={`status-label ${vault.status}`}>{vault.status === "active" ? <><span className="status-dot" />Active</> : vault.status === "due" ? <><span className="status-dot" />Due · funded</> : <><span className="status-dot" />Due · low balance</>}</span></td><td className={vault.status === "active" ? "next-time" : "late-time"}>{vault.status === "active" ? (now === null ? "--:--" : `in ${formatCountdown(vault.nextChargeAt, now)}`) : "Due"}</td><td><button className="row-action" disabled={busy || !isProvider || vault.status !== "due"} onClick={() => collectVault(vault)}>{vault.status === "due" ? "Collect" : <Icon name="more" size={16} />}</button></td></tr>)}
                   {visibleVaults.length === 0 && <tr><td className="empty-row" colSpan={7}>No on-chain subscriptions match this filter.</td></tr>}
@@ -507,6 +534,39 @@ export default function SubvaultApp() {
           {dialog === "cancel" && <div className="warning-box"><Icon name="help" size={15} /><span>This action is irreversible. The subscription will stop immediately.</span></div>}
           <div className="dialog-actions"><button className="button button-quiet" disabled={busy} onClick={() => setDialog(null)}>Go back</button><button className={`button ${dialog === "cancel" ? "button-danger" : "button-primary"}`} disabled={busy || !wallet || (dialog === "subscribe" && (!initialized || !Number.isFinite(Number(budget)) || Number(budget) < 12)) || (dialog === "topup" && (!selectedMember || !Number.isFinite(Number(topupAmount)) || Number(topupAmount) <= 0)) || (dialog === "cancel" && !selectedMember)} onClick={performDialogAction}>{busy ? "Waiting for wallet…" : dialog === "subscribe" ? "Subscribe · 10 ₳ now" : dialog === "topup" ? "Add funds" : "Cancel and burn NFTs"}</button></div>
           <div className="demo-disclaimer"><Icon name="shield" size={13} /> Transaction is built locally and requires wallet approval.</div>
+        </section>
+      </div>}
+
+      {utilityDialog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setUtilityDialog(null); }}>
+        <section className="dialog utility-dialog" role="dialog" aria-modal="true" aria-labelledby="utility-dialog-title">
+          <button className="dialog-close" aria-label="Close dialog" onClick={() => setUtilityDialog(null)}><Icon name="close" size={18} /></button>
+          <span className="dialog-icon"><Icon name={utilityDialog === "settings" ? "settings" : "wallet"} size={20} /></span>
+          <span className="panel-kicker">{utilityDialog === "settings" ? "WORKSPACE" : "CONNECTED ACCOUNT"}</span>
+          <h2 id="utility-dialog-title">{utilityDialog === "settings" ? "Workspace settings" : "Wallet profile"}</h2>
+          {utilityDialog === "settings" ? (
+            <>
+              <p className="dialog-description">Current runtime configuration for this Subvault workspace.</p>
+              <div className="settings-list">
+                <div><span>Network</span><b>Cardano Preprod</b></div>
+                <div><span>Chain refresh</span><b>Every 20 seconds</b></div>
+                <div><span>Protocol</span><b>CIP-68 · 222 / 100</b></div>
+              </div>
+              <div className="dialog-actions"><button className="button button-primary" onClick={() => setUtilityDialog(null)}>Done</button></div>
+            </>
+          ) : (
+            <>
+              <p className="dialog-description">{walletAddress ? `Connected with ${walletName || "your Cardano wallet"}.` : "No wallet is connected yet."}</p>
+              <div className="settings-list">
+                <div><span>Role</span><b>{isProvider ? "Provider" : "Member"}</b></div>
+                <div><span>Network</span><b>{walletAddress ? (isPreprod ? "Preprod" : "Wrong network") : "Not connected"}</b></div>
+                <div><span>Address</span><b className="address-value">{walletAddress || "—"}</b></div>
+              </div>
+              <div className="dialog-actions">
+                {walletAddress && <button className="button button-quiet" onClick={() => void copyWalletAddress()}>Copy address</button>}
+                <button className="button button-primary" onClick={() => { setUtilityDialog(null); if (!walletAddress) openWalletSelection(); }}>{walletAddress ? "Done" : "Connect wallet"}</button>
+              </div>
+            </>
+          )}
         </section>
       </div>}
     </main>

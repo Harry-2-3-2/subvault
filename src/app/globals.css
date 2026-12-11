@@ -29,7 +29,9 @@ body {
 
 body {
   margin: 0;
-  background: var(--canvas);
+  background:
+    radial-gradient(circle at 72% 0%, rgb(205 229 213 / 28%), transparent 28rem),
+    var(--canvas);
   color: var(--ink);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
   font-size: 13px;
@@ -187,6 +189,15 @@ input:focus-visible {
   border: 1px solid #2e473b;
   border-radius: 8px;
   background: #192f26;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.network-card:hover {
+  border-color: #4f715f;
+  background: #20372d;
 }
 
 .network-card > span:nth-child(2) {
@@ -248,6 +259,13 @@ input:focus-visible {
   margin-top: 21px;
   padding: 12px 5px 0;
   border-top: 1px solid #2b4137;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
 }
 
 .avatar,
@@ -291,7 +309,8 @@ input:focus-visible {
   justify-content: space-between;
   padding: 0 43px;
   border-bottom: 1px solid #e8ece8;
-  background: rgb(255 255 255 / 84%);
+  background: rgb(255 255 255 / 88%);
+  backdrop-filter: blur(14px);
 }
 
 .breadcrumbs,
@@ -352,6 +371,11 @@ input:focus-visible {
   font-size: 11px;
   font-weight: 550;
   transition: border-color 150ms ease, background 150ms ease;
+}
+
+.topbar-settings {
+  border: 1px solid #e1e7e2;
+  background: #fff;
 }
 
 .wallet-button:hover {
@@ -551,7 +575,7 @@ input:focus-visible {
 .page-intro h1 {
   margin: 0;
   color: #1d2b24;
-  font-size: 25px;
+  font-size: 28px;
   font-weight: 580;
   letter-spacing: -0.8px;
 }
@@ -559,7 +583,7 @@ input:focus-visible {
 .page-intro p {
   margin: 7px 0 0;
   color: #7b8680;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .button {
@@ -870,7 +894,15 @@ input:focus-visible {
   border: 1px solid #e5eae5;
   border-radius: 9px;
   background: #fff;
-  box-shadow: 0 2px 5px rgb(28 43 34 / 2%);
+  box-shadow: 0 3px 12px rgb(28 43 34 / 4%);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.metric-card:hover,
+.stat-card:hover {
+  border-color: #d5e1d8;
+  box-shadow: 0 8px 22px rgb(28 43 34 / 7%);
+  transform: translateY(-2px);
 }
 
 .balance-panel {
@@ -1377,6 +1409,19 @@ input:focus-visible {
   color: #a0a9a3;
 }
 
+.search-box button {
+  display: grid;
+  width: 19px;
+  height: 19px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: #edf2ee;
+  color: #66756c;
+  cursor: pointer;
+}
+
 .filter-button {
   display: inline-flex;
   height: 31px;
@@ -1393,6 +1438,12 @@ input:focus-visible {
 
 .filter-button:hover {
   background: #f7f9f7;
+}
+
+.filter-button.filter-active {
+  border-color: #bad5c2;
+  background: #edf7f0;
+  color: #2f7651;
 }
 
 .filter-chevron {
@@ -1692,6 +1743,47 @@ input:focus-visible {
   color: #7d8981;
   font-size: 11px;
   line-height: 1.6;
+}
+
+.utility-dialog {
+  width: min(460px, 100%);
+}
+
+.settings-list {
+  overflow: hidden;
+  border: 1px solid #e7ece8;
+  border-radius: 8px;
+}
+
+.settings-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px;
+  border-bottom: 1px solid #edf0ed;
+  font-size: 10px;
+}
+
+.settings-list > div:last-child {
+  border-bottom: 0;
+}
+
+.settings-list span {
+  color: #89948d;
+}
+
+.settings-list b {
+  color: #34443a;
+  font-weight: 550;
+  text-align: right;
+}
+
+.settings-list .address-value {
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .form-field {
@@ -2044,6 +2136,11 @@ input:focus-visible {
     font-size: 10px;
   }
 
+  .topbar-settings {
+    width: 32px;
+    height: 32px;
+  }
+
   .content {
     padding: 24px 14px 16px;
   }
@@ -2197,6 +2294,18 @@ input:focus-visible {
 
   .dialog {
     padding: 21px 18px;
+  }
+
+  .settings-list > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .settings-list b,
+  .settings-list .address-value {
+    max-width: 100%;
+    text-align: left;
   }
 }
 
