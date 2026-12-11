@@ -1,6 +1,6 @@
 {
   "network": "preprod",
-  "updatedAt": "2026-12-11T12:03:19.152Z",
+  "updatedAt": "2026-12-11T12:29:25.035Z",
   "transactions": {
     "initializeRegistry": {
       "txHash": null,
@@ -14,14 +14,14 @@
       "note": "Seed one-shot"
     },
     "subscribe": {
-      "txHash": "0a9af953ca7cea0b329fef0022244459ecf6b15876b8b9610b6361067a4dc946",
-      "feeLovelace": "651549",
+      "txHash": "077af6df2a3b53ae44d72a116137469c0de277a1f2f817b44bcfeb31ba5e191a",
+      "feeLovelace": "654305",
       "exUnits": {
-        "memory": "1707160",
-        "cpu": "609548372"
+        "memory": "1736746",
+        "cpu": "625928873"
       },
-      "confirmedAt": "2026-12-11T12:03:19.148Z",
-      "explorerUrl": "https://preprod.cexplorer.io/tx/0a9af953ca7cea0b329fef0022244459ecf6b15876b8b9610b6361067a4dc946",
+      "confirmedAt": "2026-12-11T12:29:25.010Z",
+      "explorerUrl": "https://preprod.cexplorer.io/tx/077af6df2a3b53ae44d72a116137469c0de277a1f2f817b44bcfeb31ba5e191a",
       "note": "Đúng 10 ADA kỳ 1"
     },
     "topUp": {

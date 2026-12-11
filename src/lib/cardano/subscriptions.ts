@@ -821,8 +821,11 @@ export async function chargeVaults(wallet: BrowserWallet, vaults: VaultRecord[])
   const slots = await getValiditySlots(latest.slot);
   const lowerTime = slotToBeginUnixTime(slots.start, SLOT_CONFIG_NETWORK.preprod);
   for (const vault of vaults) {
-    if (vault.status !== "due") throw new Error(`Member #${vault.id} is not due and funded.`);
     if (vault.nextChargeAt > lowerTime) throw new Error(`Member #${vault.id} is not yet due on the selected validity interval.`);
+    const fee = feeForNextCycle(vault.cycles);
+    if (vault.balance - fee < vault.minimumContinuingLovelace) {
+      throw new Error(`Member #${vault.id} does not have enough balance to continue.`);
+    }
   }
 
   const totalFee = vaults.reduce((sum, vault) => sum + feeForNextCycle(vault.cycles), BigInt(0));

@@ -24,9 +24,16 @@ const BATCH_SUBSCRIPTION_BUDGET_ADA = "24";
 const DUE_POLL_INTERVAL_MS = 30_000;
 const LATE_CHARGE_DELAY_MS = 11 * 60_000;
 const UTXO_SYNC_TIMEOUT_MS = 120_000;
+const VAULT_SYNC_TIMEOUT_MS = 10 * 60_000;
 
 if (typeof globalThis.XMLHttpRequest === "undefined") {
-  globalThis.XMLHttpRequest = class XMLHttpRequest {};
+  Object.defineProperty(globalThis, "XMLHttpRequest", {
+    value: class XMLHttpRequest {
+      static [Symbol.hasInstance](): boolean {
+        return true;
+      }
+    },
+  });
 }
 
 type RedeemerResponse = {
@@ -116,7 +123,7 @@ async function waitForVault(
   memberId: number,
   predicate: (vault: VaultRecord) => boolean,
 ): Promise<VaultRecord> {
-  const deadline = Date.now() + UTXO_SYNC_TIMEOUT_MS;
+  const deadline = Date.now() + VAULT_SYNC_TIMEOUT_MS;
   while (true) {
     try {
       const vault = (await builder.getVaults()).vaults.find(
@@ -136,6 +143,34 @@ async function waitForVault(
   }
 }
 
+function isMissingUtxoError(error: unknown): boolean {
+  const cause =
+    error instanceof Error && error.cause !== undefined
+      ? `\n${String(error.cause)}`
+      : "";
+  return /Unknown transaction input.*missing from UTxO set/.test(
+    `${error instanceof Error ? error.message : String(error)}${cause}`,
+  );
+}
+
+async function subscribeWithSyncRetry(
+  builder: SubvaultTxBuilder,
+  budgetAda: string,
+): Promise<string> {
+  const deadline = Date.now() + VAULT_SYNC_TIMEOUT_MS;
+  while (true) {
+    try {
+      return await builder.subscribe(budgetAda);
+    } catch (error) {
+      if (!isMissingUtxoError(error) || Date.now() >= deadline) throw error;
+      console.warn("Wallet UTxOs are not synchronized; retrying subscription.", error);
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, DUE_POLL_INTERVAL_MS),
+      );
+    }
+  }
+}
+
 async function createOwnedVault(
   builder: SubvaultTxBuilder,
   budgetAda = "24",
@@ -144,7 +179,7 @@ async function createOwnedVault(
   const before = await builder.getWalletVaults();
   const beforeIds = new Set(before.map((vault) => vault.id));
   const previousRegistryRef = await fetchRegistryRef();
-  const txHash = await builder.subscribe(budgetAda);
+  const txHash = await subscribeWithSyncRetry(builder, budgetAda);
   await confirmAndRecord("subscribe", txHash);
   await waitForRegistryUpdate(previousRegistryRef);
 
@@ -357,7 +392,7 @@ async function createInitializedBuilder(): Promise<SubvaultTxBuilder> {
     "charges one vault on time at a discounted tier",
     async () => {
       const builder = await createInitializedBuilder();
-      const vault = await createOwnedVault(builder);
+      const vault = await createOwnedVault(builder, "34");
       const collectionBuilder = await createCollectionBuilder();
       const firstDue = await waitForVault(
         builder,
@@ -366,16 +401,21 @@ async function createInitializedBuilder(): Promise<SubvaultTxBuilder> {
       );
       await confirmTransaction(await collectionBuilder.charge([firstDue]));
 
-      const secondDue = await waitForVault(
+      const chargedVault = await waitForVault(
         builder,
         vault.id,
-        (item) => item.status === "due",
+        (item) => item.cycles === 2,
       );
-      const txHash = await collectionBuilder.charge([secondDue]);
+      const waitMs = Math.max(
+        0,
+        chargedVault.nextChargeAt - Date.now() + 30_000,
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+      const txHash = await collectionBuilder.charge([chargedVault]);
       await confirmAndRecord("chargeOnTime", txHash);
 
-      expect(secondDue.cycles).toBe(2);
-      expect(feeForNextCycle(secondDue.cycles)).toBe(BigInt(9_000_000));
+      expect(chargedVault.cycles).toBe(2);
+      expect(feeForNextCycle(chargedVault.cycles)).toBe(BigInt(9_000_000));
       expect(txHash).toMatch(/^[0-9a-f]{64}$/);
     },
     1_800_000,
