@@ -8,6 +8,7 @@ import { APP_NETWORK } from "@/constants/enviroments";
 import { getDeployment, getProvider } from "../lib/cardano/config";
 import {
   feeForNextCycle,
+  fetchVaultFromTransaction,
   type VaultRecord,
 } from "../lib/cardano/subscriptions";
 import { SubvaultTxBuilder } from "../txbuilders/subvault.txbuilder";
@@ -24,7 +25,7 @@ const BATCH_SUBSCRIPTION_BUDGET_ADA = "24";
 const DUE_POLL_INTERVAL_MS = 30_000;
 const LATE_CHARGE_DELAY_MS = 11 * 60_000;
 const UTXO_SYNC_TIMEOUT_MS = 120_000;
-const VAULT_SYNC_TIMEOUT_MS = 10 * 60_000;
+const VAULT_SYNC_TIMEOUT_MS = 15 * 60_000;
 
 if (typeof globalThis.XMLHttpRequest === "undefined") {
   Object.defineProperty(globalThis, "XMLHttpRequest", {
@@ -103,9 +104,7 @@ async function confirmAndRecord(
     throw new Error(`Transaction builder returned an invalid transaction hash: ${txHash}`);
   }
 
-  await new Promise<void>((resolve) => {
-    getProvider().onTxConfirmed(txHash, resolve, 600);
-  });
+  await confirmTransaction(txHash);
   const metrics = await fetchTransactionMetrics(txHash);
   const explorerUrl = `https://${APP_NETWORK}.cexplorer.io/tx/${txHash}`;
   await recordEvidence(key, {
@@ -143,13 +142,16 @@ async function waitForVault(
   }
 }
 
-function isMissingUtxoError(error: unknown): boolean {
+function isStaleUtxoError(error: unknown): boolean {
   const cause =
     error instanceof Error && error.cause !== undefined
       ? `\n${String(error.cause)}`
       : "";
-  return /Unknown transaction input.*missing from UTxO set/.test(
-    `${error instanceof Error ? error.message : String(error)}${cause}`,
+  const message = `${error instanceof Error ? error.message : String(error)}${cause}`;
+  return (
+    /Unknown transaction input.*missing from UTxO set/.test(message) ||
+    /All inputs are spent/.test(message) ||
+    /BadInputsUTxO/.test(message)
   );
 }
 
@@ -162,7 +164,7 @@ async function subscribeWithSyncRetry(
     try {
       return await builder.subscribe(budgetAda);
     } catch (error) {
-      if (!isMissingUtxoError(error) || Date.now() >= deadline) throw error;
+      if (!isStaleUtxoError(error) || Date.now() >= deadline) throw error;
       console.warn("Wallet UTxOs are not synchronized; retrying subscription.", error);
       await new Promise<void>((resolve) =>
         setTimeout(resolve, DUE_POLL_INTERVAL_MS),
@@ -303,8 +305,17 @@ async function createCollectionBuilder(): Promise<SubvaultTxBuilder> {
 async function createInitializedBuilder(): Promise<SubvaultTxBuilder> {
   const builder = await createBuilder();
   await builder.initialize();
-  const state = await builder.getVaults();
-  if (!state.initialized) {
+  const deployment = await getDeployment();
+  const registry = (
+    await getProvider().fetchAddressUTxOs(deployment.scriptAddress)
+  ).some((utxo) =>
+    utxo.output.amount.some(
+      (asset) =>
+        asset.unit === deployment.registryUnit &&
+        BigInt(asset.quantity) === BigInt(1),
+    ),
+  );
+  if (!registry) {
     const txHash = await builder.initializeRegistry();
     await confirmAndRecord("initializeRegistry", txHash);
   }
@@ -392,19 +403,17 @@ async function createInitializedBuilder(): Promise<SubvaultTxBuilder> {
     "charges one vault on time at a discounted tier",
     async () => {
       const builder = await createInitializedBuilder();
-      const vault = await createOwnedVault(builder, "34");
       const collectionBuilder = await createCollectionBuilder();
+      const vault = await createOwnedVault(builder, "34");
       const firstDue = await waitForVault(
         builder,
         vault.id,
         (item) => item.status === "due",
       );
-      await confirmTransaction(await collectionBuilder.charge([firstDue]));
-
-      const chargedVault = await waitForVault(
-        builder,
-        vault.id,
-        (item) => item.cycles === 2,
+      const firstChargeHash = await collectionBuilder.charge([firstDue]);
+      await confirmTransaction(firstChargeHash);
+      const chargedVault = await fetchVaultFromTransaction(
+        firstChargeHash,
       );
       const waitMs = Math.max(
         0,
@@ -504,7 +513,16 @@ async function createInitializedBuilder(): Promise<SubvaultTxBuilder> {
 });
 
 async function confirmTransaction(txHash: string): Promise<void> {
-  await new Promise<void>((resolve) => {
-    getProvider().onTxConfirmed(txHash, resolve, 600);
-  });
+  console.log(`Waiting for transaction ${txHash}`);
+  const deadline = Date.now() + 600_000;
+  while (Date.now() < deadline) {
+    try {
+      const transaction = await getProvider().fetchTxInfo(txHash);
+      if (transaction.block) return;
+    } catch {
+      // The transaction can remain in the mempool briefly after submission.
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 5_000));
+  }
+  throw new Error(`Transaction ${txHash} was not confirmed within 10 minutes.`);
 }
